@@ -92,7 +92,26 @@
     } catch (e) {}
     return false;
   }
+  // 官方辦公日曆（放假日，含補假；有資料的年份以此為準，其餘年份用上面的規則推算）
+  var HOLIDAYS = {
+    2027: ['1-1', '1-2', '1-3',
+      '2-4', '2-5', '2-6', '2-7', '2-8', '2-9', '2-10',
+      '2-27', '2-28', '3-1',
+      '4-3', '4-4', '4-5', '4-6',
+      '4-30', '5-1', '5-2',
+      '6-9', '9-15', '9-28',
+      '10-9', '10-10', '10-11',
+      '10-23', '10-24', '10-25',
+      '12-24', '12-25', '12-26', '12-31']
+  };
+  var _HSET = {};
+  for (var _y in HOLIDAYS) {
+    _HSET[_y] = {};
+    for (var _j = 0; _j < HOLIDAYS[_y].length; _j++) _HSET[_y][HOLIDAYS[_y][_j]] = 1;
+  }
   function isHolidayDate(d) {
+    var y = d.getFullYear();
+    if (_HSET[y]) return !!_HSET[y][(d.getMonth() + 1) + '-' + d.getDate()];
     try { return isTWHoliday(d, Solar.fromYmd(d.getFullYear(), d.getMonth() + 1, d.getDate()).getLunar()); }
     catch (e) { return false; }
   }
@@ -201,16 +220,16 @@
       var date = new Date(y, m, dn);
       var L = lunarOf(date);
       var isToday = sameDay(date, today);
-      var isSun = date.getDay() === 0;
+      var isWeekend = date.getDay() === 0 || date.getDay() === 6;
       var isHol = isHolidayDate(date);
       var evs = eventsOn(date);
       var hasS = evs.some(function (e) { return e.type === 'schedule'; });
       var hasT = evs.some(function (e) { return e.type === 'task'; });
       var marks = (hasS || hasT) ? '<span class="marks">' + (hasS ? '<i class="ds"></i>' : '') + (hasT ? '<i class="dt"></i>' : '') + '</span>' : '';
-      cells += '<div class="cell' + ((isSun || isHol) ? ' red' : '') + (isToday ? ' today' : '') + '" data-day="' + dn + '">' +
+      cells += '<div class="cell' + ((isWeekend || isHol) ? ' red' : '') + (isToday ? ' today' : '') + '" data-day="' + dn + '">' +
         marks + '<span class="g">' + dn + '</span><span class="l">' + esc(L.day) + '</span></div>';
     }
-    var dows = dowLabels().map(function (d) { return '<span style="color:' + (d === '日' ? 'var(--red)' : '') + '">' + d + '</span>'; }).join('');
+    var dows = dowLabels().map(function (d) { return '<span style="color:' + ((d === '日' || d === '六') ? 'var(--red)' : '') + '">' + d + '</span>'; }).join('');
     return '<div class="mrow"><button class="arrow" data-nav="pm">‹</button><b>' + y + ' 年 ' + (m + 1) + ' 月</b><button class="arrow" data-nav="nm">›</button></div>' +
       '<div class="dow">' + dows + '</div><div class="mgrid">' + cells + '</div>' +
       '<div class="mlegend"><span><i class="ds"></i> 行程</span><span><i class="dt"></i> 任務</span><span class="redk">紅字</span> 假日／週日</div>';
