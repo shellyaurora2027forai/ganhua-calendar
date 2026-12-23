@@ -73,7 +73,7 @@
   function saveEvents() { try { localStorage.setItem('gh_events', JSON.stringify(EVENTS)); } catch (e) {} schedulePush(); }
   var EVENTS = loadEvents();
   function keyOf(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-  function eventsOn(d) { return EVENTS[keyOf(d)] || []; }
+  function eventsOn(d) { return (EVENTS[keyOf(d)] || []).filter(function (e) { return !e.deleted; }); }
 
   // ---------- 台灣國定假日（規則判斷；特殊補假可能略有出入）----------
   function isTWHoliday(d, lunar) {
@@ -348,7 +348,7 @@
   }
   function notesItemsHtml() {
     var q = noteQuery.trim().toLowerCase();
-    var arr = NOTES.slice().sort(function (a, b) { return b.updated - a.updated; });
+    var arr = NOTES.filter(function (n) { return !n.deleted; }).sort(function (a, b) { return b.updated - a.updated; });
     if (q) arr = arr.filter(function (n) { return noteText(n).indexOf(q) !== -1; });
     if (!arr.length) {
       return '<div class="empty">' + (q ? '找不到含「' + esc(noteQuery.trim()) + '」的筆記' : '還沒有筆記，點右上角 ＋ 新增一則') + '</div>';
@@ -458,7 +458,7 @@
       var t = evInput.value.trim();
       if (!t) { evInput.focus(); return; }
       var k = keyOf(selected);
-      (EVENTS[k] = EVENTS[k] || []).push({ id: 'e' + Date.now() + Math.random().toString(36).slice(2, 5), type: draftType, text: t, done: false });
+      (EVENTS[k] = EVENTS[k] || []).push({ id: 'e' + Date.now() + Math.random().toString(36).slice(2, 5), type: draftType, text: t, done: false, updated: Date.now() });
       saveEvents(); render();
     }
     if (evAdd) evAdd.onclick = addEvent;
@@ -466,15 +466,14 @@
     document.querySelectorAll('[data-evdel]').forEach(function (b) {
       b.onclick = function () {
         var k = keyOf(selected);
-        EVENTS[k] = (EVENTS[k] || []).filter(function (e) { return e.id !== b.dataset.evdel; });
-        if (!EVENTS[k].length) delete EVENTS[k];
+        (EVENTS[k] || []).forEach(function (e) { if (e.id === b.dataset.evdel) { e.deleted = true; e.updated = Date.now(); } });
         saveEvents(); render();
       };
     });
     document.querySelectorAll('[data-evcheck]').forEach(function (b) {
       b.onclick = function () {
         var k = keyOf(selected);
-        (EVENTS[k] || []).forEach(function (e) { if (e.id === b.dataset.evcheck) e.done = !e.done; });
+        (EVENTS[k] || []).forEach(function (e) { if (e.id === b.dataset.evcheck) { e.done = !e.done; e.updated = Date.now(); } });
         saveEvents(); render();
       };
     });
@@ -508,7 +507,7 @@
       el.style.transform = '';
     });
   }
-  function deleteNote(id) { NOTES = NOTES.filter(function (n) { return n.id !== id; }); saveNotes(); render(); }
+  function deleteNote(id) { NOTES.forEach(function (n) { if (n.id === id) { n.deleted = true; n.updated = Date.now(); } }); saveNotes(); render(); }
 
   // ---------- 筆記編輯器 ----------
   var editor = document.getElementById('editor');
@@ -621,7 +620,10 @@
     Object.keys(keys).forEach(function (k) {
       var byId = {};
       ((localObj || {})[k] || []).forEach(function (e) { byId[e.id] = e; });
-      ((cloudObj || {})[k] || []).forEach(function (e) { byId[e.id] = e; });
+      ((cloudObj || {})[k] || []).forEach(function (e) {
+        var ex = byId[e.id];
+        if (!ex || (e.updated || 0) >= (ex.updated || 0)) byId[e.id] = e;
+      });
       var arr = Object.keys(byId).map(function (i) { return byId[i]; });
       if (arr.length) out[k] = arr;
     });
