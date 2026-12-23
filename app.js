@@ -225,14 +225,15 @@
       var evs = eventsOn(date);
       var hasS = evs.some(function (e) { return e.type === 'schedule'; });
       var hasT = evs.some(function (e) { return e.type === 'task'; });
-      var marks = (hasS || hasT) ? '<span class="marks">' + (hasS ? '<i class="ds"></i>' : '') + (hasT ? '<i class="dt"></i>' : '') + '</span>' : '';
+      var hasR = evs.some(function (e) { return e.type === 'remind'; });
+      var marks = (hasS || hasT || hasR) ? '<span class="marks">' + (hasS ? '<i class="ds"></i>' : '') + (hasT ? '<i class="dt"></i>' : '') + (hasR ? '<i class="dr"></i>' : '') + '</span>' : '';
       cells += '<div class="cell' + ((isWeekend || isHol) ? ' red' : '') + (isToday ? ' today' : '') + '" data-day="' + dn + '">' +
         marks + '<span class="g">' + dn + '</span><span class="l">' + esc(L.day) + '</span></div>';
     }
     var dows = dowLabels().map(function (d) { return '<span style="color:' + ((d === '日' || d === '六') ? 'var(--red)' : '') + '">' + d + '</span>'; }).join('');
     return '<div class="mrow"><button class="arrow" data-nav="pm">‹</button><b>' + y + ' 年 ' + (m + 1) + ' 月</b><button class="arrow" data-nav="nm">›</button></div>' +
       '<div class="dow">' + dows + '</div><div class="mgrid">' + cells + '</div>' +
-      '<div class="mlegend"><span><i class="ds"></i> 行程</span><span><i class="dt"></i> 任務</span><span class="redk">紅字</span> 假日／週日</div>';
+      '<div class="mlegend"><span><i class="ds"></i> 行程</span><span><i class="dt"></i> 任務</span><span><i class="dr"></i> 提醒</span><span><span class="redk">紅字</span> 假日／週末</span></div>';
   }
 
   function yearBody() {
@@ -291,26 +292,37 @@
     return fun + dhead + eventsCard(d) + yiji + horo + back;
   }
 
+  var EV_ORDER = { schedule: 0, task: 1, remind: 2 };
+  var EV_META = {
+    schedule: { label: '行程', tag: 'tag-sch', dot: 'ss' },
+    task: { label: '任務', tag: 'tag-task', dot: 'tt' },
+    remind: { label: '提醒', tag: 'tag-remind', dot: 'rr' }
+  };
   function eventsCard(d) {
     var evs = eventsOn(d).slice();
-    // 行程在前、任務在後；未完成在前
+    // 依類別排序（行程→任務→提醒）；同類未完成在前
     evs.sort(function (a, b) {
-      if (a.type !== b.type) return a.type === 'schedule' ? -1 : 1;
+      var oa = EV_ORDER[a.type] || 0, ob = EV_ORDER[b.type] || 0;
+      if (oa !== ob) return oa - ob;
       return (a.done ? 1 : 0) - (b.done ? 1 : 0);
     });
     var list = evs.length ? evs.map(function (e) {
+      var meta = EV_META[e.type] || EV_META.schedule;
       var isTask = e.type === 'task';
-      var check = isTask ? '<button class="ev-check' + (e.done ? ' on' : '') + '" data-evcheck="' + e.id + '">' + (e.done ? '✓' : '') + '</button>' : '<span class="ev-dot ' + (isTask ? 'tt' : 'ss') + '"></span>';
-      return '<div class="ev-item" data-evid="' + e.id + '">' + check +
-        '<span class="ev-tag ' + (isTask ? 'tag-task' : 'tag-sch') + '">' + (isTask ? '任務' : '行程') + '</span>' +
+      var lead = isTask
+        ? '<button class="ev-check' + (e.done ? ' on' : '') + '" data-evcheck="' + e.id + '">' + (e.done ? '✓' : '') + '</button>'
+        : '<span class="ev-dot ' + meta.dot + '"></span>';
+      return '<div class="ev-item" data-evid="' + e.id + '">' + lead +
+        '<span class="ev-tag ' + meta.tag + '">' + meta.label + '</span>' +
         '<span class="ev-text' + (e.done ? ' done' : '') + '">' + esc(e.text) + '</span>' +
         '<button class="ev-del" data-evdel="' + e.id + '">×</button></div>';
-    }).join('') : '<div class="ev-empty">這天還沒有行程或任務</div>';
-    return '<div class="card"><div class="ct">🗓️ 今日行程・任務</div>' +
+    }).join('') : '<div class="ev-empty">這天還沒有行程、任務或提醒</div>';
+    return '<div class="card"><div class="ct">🗓️ 今日行程・任務・提醒</div>' +
       '<div class="evadd">' +
       '<div class="typechips">' +
       '<button class="chip chip-sch' + (draftType === 'schedule' ? ' on' : '') + '" data-dt="schedule">行程</button>' +
       '<button class="chip chip-task' + (draftType === 'task' ? ' on' : '') + '" data-dt="task">任務</button>' +
+      '<button class="chip chip-remind' + (draftType === 'remind' ? ' on' : '') + '" data-dt="remind">提醒</button>' +
       '</div>' +
       '<div class="evrow"><input id="evInput" placeholder="輸入內容…" autocomplete="off">' +
       '<button class="evadd-btn" id="evAdd">新增</button></div>' +
