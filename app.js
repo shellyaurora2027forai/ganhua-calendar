@@ -60,6 +60,43 @@
   }
   function starStr(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
 
+  // ---------- 簡體 → 繁體（農民曆用字）----------
+  var _SIMP = "习产亲仓会养动医发启坏墙学宁帐开归无机桥殓涂渔猎盖种竖筑纳经绘络网艺蚁补订讼词诸谢财货车进针钻门问饰馀马丧佣坟扫挂斋断寿庙厕结节国庆劳妇儿树军";
+  var _TRAD = "習產親倉會養動醫發啟壞牆學寧帳開歸無機橋殮塗漁獵蓋種豎築納經繪絡網藝蟻補訂訟詞諸謝財貨車進針鑽門問飾餘馬喪傭墳掃掛齋斷壽廟廁結節國慶勞婦兒樹軍";
+  var _MAP = {};
+  for (var _i = 0; _i < _SIMP.length; _i++) _MAP[_SIMP[_i]] = _TRAD[_i];
+  function toT(s) { return (s == null) ? s : String(s).replace(/[\u4e00-\u9fff]/g, function (c) { return _MAP[c] || c; }); }
+  function toTArr(a) { return (a || []).map(toT); }
+
+  // ---------- 行程 / 任務 ----------
+  function loadEvents() { try { return JSON.parse(localStorage.getItem('gh_events') || '{}'); } catch (e) { return {}; } }
+  function saveEvents() { try { localStorage.setItem('gh_events', JSON.stringify(EVENTS)); } catch (e) {} }
+  var EVENTS = loadEvents();
+  function keyOf(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function eventsOn(d) { return EVENTS[keyOf(d)] || []; }
+
+  // ---------- 台灣國定假日（規則判斷；特殊補假可能略有出入）----------
+  function isTWHoliday(d, lunar) {
+    var m = d.getMonth() + 1, day = d.getDate();
+    if ((m === 1 && day === 1) || (m === 2 && day === 28) || (m === 4 && day === 4) || (m === 10 && day === 10)) return true;
+    try { if (lunar.getJieQi() === '清明') return true; } catch (e) {}
+    try {
+      var lm = lunar.getMonth(), ld = lunar.getDay();
+      if (lm === 1 && (ld === 1 || ld === 2 || ld === 3)) return true; // 春節
+      if (lm === 5 && ld === 5) return true; // 端午
+      if (lm === 8 && ld === 15) return true; // 中秋
+      if (lm === 12) { // 除夕：明天是正月初一
+        var t = Solar.fromYmd(d.getFullYear(), m, day).next(1).getLunar();
+        if (t.getMonth() === 1 && t.getDay() === 1) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  function isHolidayDate(d) {
+    try { return isTWHoliday(d, Solar.fromYmd(d.getFullYear(), d.getMonth() + 1, d.getDate()).getLunar()); }
+    catch (e) { return false; }
+  }
+
   // ---------- 狗狗吉祥物 ----------
   var DOG = '<svg width="116" height="110" viewBox="0 0 126 120">' +
     '<ellipse cx="63" cy="111" rx="34" ry="5" fill="#00000010"/>' +
@@ -104,15 +141,15 @@
       var fest = [];
       try { fest = (solar.getFestivals() || []).concat(lunar.getFestivals() || []); } catch (e) {}
       return {
-        ganzhi: lunar.getYearInGanZhi() + '年',
-        month: lunar.getMonthInChinese() + '月',
-        day: lunar.getDayInChinese(),
-        yi: safeArr(function () { return lunar.getDayYi(); }),
-        ji: safeArr(function () { return lunar.getDayJi(); }),
-        chong: '沖' + safeStr(function () { return lunar.getDayChongShengXiao(); }),
-        sha: '煞' + safeStr(function () { return lunar.getDaySha(); }),
-        jieqi: jq,
-        fest: fest
+        ganzhi: toT(lunar.getYearInGanZhi()) + '年',
+        month: toT(lunar.getMonthInChinese()) + '月',
+        day: toT(lunar.getDayInChinese()),
+        yi: toTArr(safeArr(function () { return lunar.getDayYi(); })),
+        ji: toTArr(safeArr(function () { return lunar.getDayJi(); })),
+        chong: '沖' + toT(safeStr(function () { return lunar.getDayChongShengXiao(); })),
+        sha: '煞' + toT(safeStr(function () { return lunar.getDaySha(); })),
+        jieqi: toT(jq),
+        fest: toTArr(fest)
       };
     } catch (e) {
       return { ganzhi: '', month: '', day: '', yi: [], ji: [], chong: '', sha: '', jieqi: '', fest: [] };
@@ -127,6 +164,7 @@
   var cursor = new Date();
   var selected = new Date();
   var funIndex = -1;
+  var draftType = 'schedule';
 
   function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
   function dailyQuote(d) {
@@ -164,13 +202,18 @@
       var L = lunarOf(date);
       var isToday = sameDay(date, today);
       var isSun = date.getDay() === 0;
-      var dot = (L.fest && L.fest.length) ? '<span class="fest"></span>' : '';
-      cells += '<div class="cell' + (isSun ? ' sun' : '') + (isToday ? ' today' : '') + '" data-day="' + dn + '">' +
-        dot + '<span class="g">' + dn + '</span><span class="l">' + esc(L.day) + '</span></div>';
+      var isHol = isHolidayDate(date);
+      var evs = eventsOn(date);
+      var hasS = evs.some(function (e) { return e.type === 'schedule'; });
+      var hasT = evs.some(function (e) { return e.type === 'task'; });
+      var marks = (hasS || hasT) ? '<span class="marks">' + (hasS ? '<i class="ds"></i>' : '') + (hasT ? '<i class="dt"></i>' : '') + '</span>' : '';
+      cells += '<div class="cell' + ((isSun || isHol) ? ' red' : '') + (isToday ? ' today' : '') + '" data-day="' + dn + '">' +
+        marks + '<span class="g">' + dn + '</span><span class="l">' + esc(L.day) + '</span></div>';
     }
     var dows = dowLabels().map(function (d) { return '<span style="color:' + (d === '日' ? 'var(--red)' : '') + '">' + d + '</span>'; }).join('');
     return '<div class="mrow"><button class="arrow" data-nav="pm">‹</button><b>' + y + ' 年 ' + (m + 1) + ' 月</b><button class="arrow" data-nav="nm">›</button></div>' +
-      '<div class="dow">' + dows + '</div><div class="mgrid">' + cells + '</div>';
+      '<div class="dow">' + dows + '</div><div class="mgrid">' + cells + '</div>' +
+      '<div class="mlegend"><span><i class="ds"></i> 行程</span><span><i class="dt"></i> 任務</span><span class="redk">紅字</span> 假日／週日</div>';
   }
 
   function yearBody() {
@@ -226,7 +269,33 @@
       '<p class="tiny">＊離線娛樂用，非專業占星</p></div>';
 
     var back = '<button class="linkbtn" data-act="back">← 回到月檢視</button>';
-    return fun + dhead + yiji + horo + back;
+    return fun + dhead + eventsCard(d) + yiji + horo + back;
+  }
+
+  function eventsCard(d) {
+    var evs = eventsOn(d).slice();
+    // 行程在前、任務在後；未完成在前
+    evs.sort(function (a, b) {
+      if (a.type !== b.type) return a.type === 'schedule' ? -1 : 1;
+      return (a.done ? 1 : 0) - (b.done ? 1 : 0);
+    });
+    var list = evs.length ? evs.map(function (e) {
+      var isTask = e.type === 'task';
+      var check = isTask ? '<button class="ev-check' + (e.done ? ' on' : '') + '" data-evcheck="' + e.id + '">' + (e.done ? '✓' : '') + '</button>' : '<span class="ev-dot ' + (isTask ? 'tt' : 'ss') + '"></span>';
+      return '<div class="ev-item" data-evid="' + e.id + '">' + check +
+        '<span class="ev-tag ' + (isTask ? 'tag-task' : 'tag-sch') + '">' + (isTask ? '任務' : '行程') + '</span>' +
+        '<span class="ev-text' + (e.done ? ' done' : '') + '">' + esc(e.text) + '</span>' +
+        '<button class="ev-del" data-evdel="' + e.id + '">×</button></div>';
+    }).join('') : '<div class="ev-empty">這天還沒有行程或任務</div>';
+    return '<div class="card"><div class="ct">🗓️ 今日行程・任務</div>' +
+      '<div class="evadd">' +
+      '<div class="typechips">' +
+      '<button class="chip chip-sch' + (draftType === 'schedule' ? ' on' : '') + '" data-dt="schedule">行程</button>' +
+      '<button class="chip chip-task' + (draftType === 'task' ? ' on' : '') + '" data-dt="task">任務</button>' +
+      '</div>' +
+      '<div class="evrow"><input id="evInput" placeholder="輸入內容…" autocomplete="off">' +
+      '<button class="evadd-btn" id="evAdd">新增</button></div>' +
+      '</div><div class="evlist">' + list + '</div></div>';
   }
   function fmtList(a) { return (!a || !a.length) ? '—' : a.slice(0, 6).join(' · '); }
   function hrow(label, v) { return '<div class="horo-item"><span>' + label + '</span><span class="stars">' + starStr(v) + '</span></div>'; }
@@ -295,6 +364,39 @@
     document.querySelectorAll('.nitem[data-id]').forEach(function (it) {
       it.onclick = function () { openEditor(it.dataset.id); };
       enableSwipeDelete(it);
+    });
+    // 行程 / 任務
+    document.querySelectorAll('[data-dt]').forEach(function (b) {
+      b.onclick = function () {
+        draftType = b.dataset.dt;
+        document.querySelectorAll('[data-dt]').forEach(function (x) { x.classList.toggle('on', x.dataset.dt === draftType); });
+      };
+    });
+    var evAdd = document.getElementById('evAdd');
+    var evInput = document.getElementById('evInput');
+    function addEvent() {
+      var t = evInput.value.trim();
+      if (!t) { evInput.focus(); return; }
+      var k = keyOf(selected);
+      (EVENTS[k] = EVENTS[k] || []).push({ id: 'e' + Date.now() + Math.random().toString(36).slice(2, 5), type: draftType, text: t, done: false });
+      saveEvents(); render();
+    }
+    if (evAdd) evAdd.onclick = addEvent;
+    if (evInput) evInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') addEvent(); });
+    document.querySelectorAll('[data-evdel]').forEach(function (b) {
+      b.onclick = function () {
+        var k = keyOf(selected);
+        EVENTS[k] = (EVENTS[k] || []).filter(function (e) { return e.id !== b.dataset.evdel; });
+        if (!EVENTS[k].length) delete EVENTS[k];
+        saveEvents(); render();
+      };
+    });
+    document.querySelectorAll('[data-evcheck]').forEach(function (b) {
+      b.onclick = function () {
+        var k = keyOf(selected);
+        (EVENTS[k] || []).forEach(function (e) { if (e.id === b.dataset.evcheck) e.done = !e.done; });
+        saveEvents(); render();
+      };
     });
     var sz = document.getElementById('setZodiac');
     if (sz) sz.onchange = function () { S.zodiac = sz.value; saveSettings(); };
