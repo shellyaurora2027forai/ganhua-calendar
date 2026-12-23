@@ -184,6 +184,7 @@
   var selected = new Date();
   var funIndex = -1;
   var draftType = 'schedule';
+  var noteQuery = '';
 
   function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
   function dailyQuote(d) {
@@ -332,18 +333,52 @@
   function hrow(label, v) { return '<div class="horo-item"><span>' + label + '</span><span class="stars">' + starStr(v) + '</span></div>'; }
 
   // ---------- 畫面：筆記 ----------
-  function viewNotes() {
-    var head = '<div class="appbar notehead"><h1>筆記</h1><button class="addbtn" data-act="add">＋</button></div>';
-    if (!NOTES.length) return head + '<div class="empty">還沒有筆記，點右上角 ＋ 新增一則</div>';
-    var list = NOTES.slice().sort(function (a, b) { return b.updated - a.updated; }).map(function (n) {
+  function noteText(n) {
+    var tmp = document.createElement('div'); tmp.innerHTML = n.body || '';
+    return (n.title + ' ' + (tmp.textContent || '')).toLowerCase();
+  }
+  function hl(text, q) {
+    if (!q) return esc(text);
+    var lo = text.toLowerCase(), out = '', i = 0, idx;
+    while ((idx = lo.indexOf(q, i)) !== -1) {
+      out += esc(text.slice(i, idx)) + '<mark>' + esc(text.slice(idx, idx + q.length)) + '</mark>';
+      i = idx + q.length;
+    }
+    return out + esc(text.slice(i));
+  }
+  function notesItemsHtml() {
+    var q = noteQuery.trim().toLowerCase();
+    var arr = NOTES.slice().sort(function (a, b) { return b.updated - a.updated; });
+    if (q) arr = arr.filter(function (n) { return noteText(n).indexOf(q) !== -1; });
+    if (!arr.length) {
+      return '<div class="empty">' + (q ? '找不到含「' + esc(noteQuery.trim()) + '」的筆記' : '還沒有筆記，點右上角 ＋ 新增一則') + '</div>';
+    }
+    return arr.map(function (n) {
       var tmp = document.createElement('div'); tmp.innerHTML = n.body || '';
       var preview = (tmp.textContent || '').replace(/\s+/g, ' ').trim();
+      var title = n.title.trim() || '(無標題)';
       return '<div class="nitem" data-id="' + n.id + '">' +
-        '<div class="nt">' + esc(n.title.trim() || '(無標題)') + '</div>' +
-        (preview ? '<div class="np">' + esc(preview) + '</div>' : '') +
+        '<div class="nt">' + hl(title, q) + '</div>' +
+        (preview ? '<div class="np">' + hl(preview, q) + '</div>' : '') +
         '<div class="nd">' + fmtDate(new Date(n.updated)) + '　（左滑可刪除）</div></div>';
     }).join('');
-    return head + '<div class="nlist">' + list + '</div>';
+  }
+  function viewNotes() {
+    var head = '<div class="appbar notehead"><h1>筆記</h1><button class="addbtn" data-act="add">＋</button></div>';
+    var search = '<div class="nsearch"><span class="nsi">🔍</span>' +
+      '<input id="noteSearch" placeholder="搜尋筆記關鍵字…" autocomplete="off" value="' + esc(noteQuery) + '">' +
+      '<button class="nsx" id="noteSearchClear" title="清除">×</button></div>';
+    return head + search + '<div class="nlist">' + notesItemsHtml() + '</div>';
+  }
+  function refreshNotesList() {
+    var box = document.querySelector('.nlist');
+    if (box) { box.innerHTML = notesItemsHtml(); bindNoteItems(); }
+  }
+  function bindNoteItems() {
+    document.querySelectorAll('.nitem[data-id]').forEach(function (it) {
+      it.onclick = function () { openEditor(it.dataset.id); };
+      enableSwipeDelete(it);
+    });
   }
   function fmtDate(d) {
     function p(n) { return (n < 10 ? '0' : '') + n; }
@@ -392,10 +427,13 @@
         else if (a === 'add') openEditor(null);
       };
     });
-    document.querySelectorAll('.nitem[data-id]').forEach(function (it) {
-      it.onclick = function () { openEditor(it.dataset.id); };
-      enableSwipeDelete(it);
-    });
+    bindNoteItems();
+    var nsearch = document.getElementById('noteSearch');
+    if (nsearch) {
+      nsearch.oninput = function () { noteQuery = nsearch.value; refreshNotesList(); };
+    }
+    var nsclear = document.getElementById('noteSearchClear');
+    if (nsclear) nsclear.onclick = function () { noteQuery = ''; render(); };
     // 行程 / 任務
     document.querySelectorAll('[data-dt]').forEach(function (b) {
       b.onclick = function () {
