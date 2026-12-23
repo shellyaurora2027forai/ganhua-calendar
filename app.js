@@ -70,7 +70,7 @@
 
   // ---------- 行程 / 任務 ----------
   function loadEvents() { try { return JSON.parse(localStorage.getItem('gh_events') || '{}'); } catch (e) { return {}; } }
-  function saveEvents() { try { localStorage.setItem('gh_events', JSON.stringify(EVENTS)); } catch (e) {} }
+  function saveEvents() { try { localStorage.setItem('gh_events', JSON.stringify(EVENTS)); } catch (e) {} schedulePush(); }
   var EVENTS = loadEvents();
   function keyOf(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
   function eventsOn(d) { return EVENTS[keyOf(d)] || []; }
@@ -141,11 +141,11 @@
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
   }
-  function saveSettings() { try { localStorage.setItem('gh_settings', JSON.stringify(S)); } catch (e) {} }
+  function saveSettings() { try { localStorage.setItem('gh_settings', JSON.stringify(S)); } catch (e) {} schedulePush(); }
   function loadNotes() {
     try { return JSON.parse(localStorage.getItem('gh_notes') || '[]'); } catch (e) { return []; }
   }
-  function saveNotes() { try { localStorage.setItem('gh_notes', JSON.stringify(NOTES)); } catch (e) {} }
+  function saveNotes() { try { localStorage.setItem('gh_notes', JSON.stringify(NOTES)); } catch (e) {} schedulePush(); }
 
   var S = loadSettings();
   var NOTES = loadNotes();
@@ -388,7 +388,18 @@
   // ---------- 畫面：設定 ----------
   function viewSettings() {
     var opts = ZODIACS.map(function (z) { return '<option value="' + z[0] + '"' + (z[0] === S.zodiac ? ' selected' : '') + '>' + z[1] + z[2] + '</option>'; }).join('');
-    return '<div class="appbar"><h1>設定</h1></div>' +
+    var sync;
+    if (typeof firebase === 'undefined') {
+      sync = '<div class="set-row"><span>雲端同步</span><span class="tiny">需連網</span></div>';
+    } else if (fbUser) {
+      sync = '<div class="set-row"><span>雲端同步<br><span class="tiny">' + esc(fbUser.email || '已登入') + '</span></span>' +
+        '<button class="syncbtn out" id="fbSignOut">登出</button></div>' +
+        (syncStateText() ? '<p class="tiny" style="text-align:center;margin:-2px 0 10px">' + syncStateText() + '</p>' : '');
+    } else {
+      sync = '<div class="set-row"><span>雲端同步<br><span class="tiny">登入後行程/任務/提醒/筆記會自動同步到其他裝置</span></span>' +
+        '<button class="syncbtn in" id="fbSignIn">用 Google 登入</button></div>';
+    }
+    return '<div class="appbar"><h1>設定</h1></div>' + sync +
       '<div class="set-row"><span>我的星座</span><select id="setZodiac">' + opts + '</select></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
@@ -473,6 +484,10 @@
     if (sw) sw.onchange = function () { S.weekStart = +sw.value; saveSettings(); };
     var yj = document.getElementById('setYiji');
     if (yj) yj.onclick = function () { S.showYiji = !S.showYiji; saveSettings(); yj.classList.toggle('off', !S.showYiji); };
+    var si = document.getElementById('fbSignIn');
+    if (si) si.onclick = signIn;
+    var so = document.getElementById('fbSignOut');
+    if (so) so.onclick = signOutFb;
   }
 
   function shareQuote() {
@@ -576,10 +591,112 @@
   var toastEl = document.getElementById('toast'), toastT;
   function toast(msg) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(function () { toastEl.classList.remove('show'); }, 1800); }
 
+  // ---------- 雲端同步（Firebase）----------
+  var firebaseConfig = {
+    apiKey: "AIzaSyDeMwFp6ryLxo4xqXYUhFQFNd-tr8p9bcE",
+    authDomain: "ganhua-calendar.firebaseapp.com",
+    projectId: "ganhua-calendar",
+    storageBucket: "ganhua-calendar.firebasestorage.app",
+    messagingSenderId: "827716818563",
+    appId: "1:827716818563:web:2c88eb46e54e5a855bedb6"
+  };
+  var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
+  var applyingRemote = false, pushTimer = null, syncState = 'off';
+
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart }; }
+
+  function mergeNotes(localArr, cloudArr) {
+    var byId = {};
+    (localArr || []).forEach(function (n) { byId[n.id] = n; });
+    (cloudArr || []).forEach(function (n) {
+      var ex = byId[n.id];
+      if (!ex || (n.updated || 0) >= (ex.updated || 0)) byId[n.id] = n;
+    });
+    return Object.keys(byId).map(function (k) { return byId[k]; });
+  }
+  function mergeEvents(localObj, cloudObj) {
+    var out = {}, keys = {};
+    Object.keys(localObj || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(cloudObj || {}).forEach(function (k) { keys[k] = 1; });
+    Object.keys(keys).forEach(function (k) {
+      var byId = {};
+      ((localObj || {})[k] || []).forEach(function (e) { byId[e.id] = e; });
+      ((cloudObj || {})[k] || []).forEach(function (e) { byId[e.id] = e; });
+      var arr = Object.keys(byId).map(function (i) { return byId[i]; });
+      if (arr.length) out[k] = arr;
+    });
+    return out;
+  }
+  function applyRemote(data) {
+    applyingRemote = true;
+    try {
+      if (data) {
+        NOTES = mergeNotes(NOTES, data.notes);
+        EVENTS = mergeEvents(EVENTS, data.events);
+        if (data.settings) S = Object.assign({}, S, data.settings);
+        try { localStorage.setItem('gh_notes', JSON.stringify(NOTES)); } catch (e) {}
+        try { localStorage.setItem('gh_events', JSON.stringify(EVENTS)); } catch (e) {}
+        try { localStorage.setItem('gh_settings', JSON.stringify(S)); } catch (e) {}
+      }
+    } finally { applyingRemote = false; }
+    render();
+  }
+  function onRemote(snap) {
+    var data = snap.exists ? snap.data() : null;
+    applyRemote(data);
+    var cloudStr = JSON.stringify({ notes: (data && data.notes) || [], events: (data && data.events) || {}, settings: (data && data.settings) || {} });
+    var localStr = JSON.stringify({ notes: NOTES, events: EVENTS, settings: pickSettings() });
+    if (cloudStr !== localStr) pushNow(); // 本機有雲端沒有的資料 → 上傳合併結果
+  }
+  function pushNow() {
+    if (!fbUser || !fbDoc) return;
+    syncState = 'syncing'; updateSyncRow();
+    fbDoc.set({ notes: NOTES, events: EVENTS, settings: pickSettings(), rev: Date.now() })
+      .then(function () { syncState = 'synced'; updateSyncRow(); })
+      .catch(function () { syncState = 'error'; updateSyncRow(); });
+  }
+  function schedulePush() {
+    if (applyingRemote || !fbUser) return;
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(pushNow, 800);
+  }
+  function updateSyncRow() { if (tab === 'set') render(); }
+  function syncStateText() {
+    return syncState === 'syncing' ? '同步中…' : syncState === 'synced' ? '✓ 已同步到雲端'
+      : syncState === 'error' ? '⚠ 同步發生問題，請檢查網路' : '';
+  }
+  function signIn() {
+    if (typeof firebase === 'undefined') { toast('請連網後再登入'); return; }
+    var provider = new firebase.auth.GoogleAuthProvider();
+    firebase.auth().signInWithPopup(provider).catch(function (err) {
+      try { firebase.auth().signInWithRedirect(provider); }
+      catch (e) { toast('登入失敗：' + ((err && err.code) || '')); }
+    });
+  }
+  function signOutFb() { try { firebase.auth().signOut(); } catch (e) {} }
+  function initFirebase() {
+    if (typeof firebase === 'undefined') return;
+    try { firebase.initializeApp(firebaseConfig); } catch (e) {}
+    try { fbdb = firebase.firestore(); } catch (e) { return; }
+    try { fbdb.enablePersistence().catch(function () {}); } catch (e) {}
+    try { firebase.auth().getRedirectResult().catch(function () {}); } catch (e) {}
+    firebase.auth().onAuthStateChanged(function (u) {
+      fbUser = u;
+      if (fbUnsub) { fbUnsub(); fbUnsub = null; }
+      if (u) {
+        fbDoc = fbdb.collection('users').doc(u.uid);
+        fbUnsub = fbDoc.onSnapshot(onRemote, function () { syncState = 'error'; updateSyncRow(); });
+        syncState = 'synced';
+      } else { fbDoc = null; syncState = 'off'; }
+      updateSyncRow();
+    });
+  }
+
   // ---------- 啟動 ----------
   if (typeof Solar === 'undefined') {
     app.innerHTML = '<div class="empty">農曆函式庫載入失敗，請連網後重開一次。</div>';
   } else {
     render();
+    initFirebase();
   }
 })();
