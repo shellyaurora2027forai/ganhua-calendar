@@ -664,6 +664,35 @@
     }
     return best || extractFortune(doc);
   }
+  // r.jina.ai：由它代抓並轉成乾淨文字（自動處理編碼），較穩
+  function parseJinaText(txt) {
+    if (!txt) return null;
+    var i = txt.indexOf('整體運勢');
+    if (i < 0) i = txt.indexOf('解析');
+    if (i < 0) return null;
+    var seg = txt.slice(i, i + 1200);
+    ['科技紫微', '熱門服務', '限時', '下載APP', '明日運勢', '本周運勢', '本月運勢', '2027運勢', '紫微', '姓名', '![', '](http'].forEach(function (m) {
+      var k = seg.indexOf(m); if (k > 20) seg = seg.slice(0, k);
+    });
+    seg = seg.replace(/\*\*/g, '').replace(/\n{2,}/g, '\n').trim();
+    return seg.length > 30 ? seg : null;
+  }
+  function fetchHoroJina(zkey, d) {
+    var idx = zodiacIndex(zkey);
+    var target = 'https://astro.click108.com.tw/daily_0.php?iAstro=' + idx;
+    return fetch('https://r.jina.ai/' + target).then(function (r) { return r.text(); }).then(function (txt) {
+      var t = parseJinaText(txt);
+      if (t) { horoCacheSet(zkey, d, t, 'click108'); return { text: t, src: 'click108' }; }
+      return null;
+    });
+  }
+  // 依序嘗試多個來源，取到就停
+  function tryChain(fns, i) {
+    i = i || 0;
+    if (i >= fns.length) return Promise.resolve(null);
+    return fns[i]().then(function (res) { return (res && res.text) ? res : tryChain(fns, i + 1); })
+      .catch(function () { return tryChain(fns, i + 1); });
+  }
   // click108（中文）：經由公用 CORS proxy 取頁面、Big5 解碼再解析
   function fetchHoroZh(zkey, d) {
     var idx = zodiacIndex(zkey);
@@ -701,12 +730,11 @@
       if (res && res.text) e2.innerHTML = '<b>' + horoLabel(res.src) + '</b><br>' + esc(res.text).replace(/\n/g, '<br>');
       else e2.innerHTML = '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
     }
-    fetchHoroZh(z[0], d).then(function (res) {
-      if (res && res.text) { show(res); return; }
-      return fetchHoroEn(z[0], d).then(show);
-    }).catch(function () {
-      fetchHoroEn(z[0], d).then(show).catch(function () { show(null); });
-    });
+    tryChain([
+      function () { return fetchHoroJina(z[0], d); },
+      function () { return fetchHoroZh(z[0], d); },
+      function () { return fetchHoroEn(z[0], d); }
+    ]).then(show).catch(function () { show(null); });
   }
 
   // ---------- 御籤（日本神社風）----------
