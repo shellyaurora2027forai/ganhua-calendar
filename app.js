@@ -226,8 +226,58 @@
     return '<svg width="116" height="110" viewBox="0 0 126 120">' + _SHADOW + _EARS + _HEAD + DOG_EXPR[i] + '</svg>';
   }
 
+  // ---------- 貓貓吉祥物 ----------
+  var _CEARS = '<path d="M34 42 L27 15 L53 35 Z" fill="#fff" stroke="#e7ddea" stroke-width="2"/>' +
+    '<path d="M92 42 L99 15 L73 35 Z" fill="#fff" stroke="#e7ddea" stroke-width="2"/>' +
+    '<path d="M37 37 L33 22 L47 34 Z" fill="#ffc2d4"/><path d="M89 37 L93 22 L79 34 Z" fill="#ffc2d4"/>';
+  var _CWHISK = '<g stroke="#d7cbdd" stroke-width="1.5" stroke-linecap="round"><path d="M18 69 l17 2"/><path d="M18 76 l17 -1"/><path d="M108 69 l-17 2"/><path d="M108 76 l-17 -1"/></g>';
+  var _CNOSE = '<path d="M59.5 75 h7 l-3.5 4.5 Z" fill="#f29eb5"/>';
+  var _CEYES = '<ellipse cx="50" cy="62" rx="5.5" ry="7.5" fill="#2b2533"/><ellipse cx="76" cy="62" rx="5.5" ry="7.5" fill="#2b2533"/>' +
+    '<circle cx="51.5" cy="60" r="1.5" fill="#fff"/><circle cx="77.5" cy="60" r="1.5" fill="#fff"/>';
+  var _CMOUTH = '<path d="M55 81 q4 4 8 0 q4 4 8 0" stroke="#c48aa0" stroke-width="2" fill="none" stroke-linecap="round"/>';
+  var CAT_EXPR = [
+    // 0 一般
+    _CEYES + _CMOUTH,
+    // 1 開心
+    '<path d="M44 63 q6 -8 12 0" stroke="#2b2533" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<path d="M70 63 q6 -8 12 0" stroke="#2b2533" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      _CMOUTH + _CHEEKS,
+    // 2 眨眼吐舌
+    '<ellipse cx="50" cy="62" rx="5.5" ry="7.5" fill="#2b2533"/><circle cx="51.5" cy="60" r="1.5" fill="#fff"/>' +
+      '<path d="M70 62 q6 -6 12 0" stroke="#2b2533" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<path d="M58 80 h10 v3 a5 5 0 0 1 -10 0 Z" fill="#e86a84"/>' + _CHEEKS,
+    // 3 想睡
+    '<path d="M44 62 q6 6 12 0" stroke="#2b2533" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<path d="M70 62 q6 6 12 0" stroke="#2b2533" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<path d="M59 82 q4 2 8 0" stroke="#c48aa0" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+      '<text x="90" y="30" font-family="system-ui" font-size="15" font-weight="700" fill="#b9aee8">z</text>' +
+      '<text x="99" y="22" font-family="system-ui" font-size="11" font-weight="700" fill="#ccc3ef">z</text>',
+    // 4 墨鏡
+    '<rect x="40" y="56" width="18" height="12" rx="5" fill="#2b2533"/><rect x="68" y="56" width="18" height="12" rx="5" fill="#2b2533"/>' +
+      '<path d="M58 60 h10" stroke="#2b2533" stroke-width="3"/><path d="M44 59 l5 0" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/>' +
+      '<path d="M55 82 q8 5 16 1" stroke="#c48aa0" stroke-width="2.5" fill="none" stroke-linecap="round"/>',
+    // 5 愛心眼
+    '<path d="M50 58 c-2 -3 -7 -2 -7 2 c0 3 7 8 7 8 c0 0 7 -5 7 -8 c0 -4 -5 -5 -7 -2 Z" fill="#ff5d8f"/>' +
+      '<path d="M76 58 c-2 -3 -7 -2 -7 2 c0 3 7 8 7 8 c0 0 7 -5 7 -8 c0 -4 -5 -5 -7 -2 Z" fill="#ff5d8f"/>' +
+      _CMOUTH + _CHEEKS,
+    // 6 驚訝
+    '<circle cx="50" cy="62" r="7.5" fill="#2b2533"/><circle cx="76" cy="62" r="7.5" fill="#2b2533"/>' +
+      '<circle cx="52" cy="60" r="1.6" fill="#fff"/><circle cx="78" cy="60" r="1.6" fill="#fff"/>' +
+      '<ellipse cx="63" cy="83" rx="4.5" ry="5.5" fill="#9a4a5c"/>',
+    // 7 星星眼
+    '<path d="M50 54 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 Z" fill="#ffd23f"/>' +
+      '<path d="M76 54 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 Z" fill="#ffd23f"/>' +
+      '<path d="M53 82 q10 6 20 0" stroke="#c48aa0" stroke-width="2.5" fill="none" stroke-linecap="round"/>' + _CHEEKS
+  ];
+  function catFor(d) {
+    var days = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2000, 0, 1)) / 86400000);
+    var i = ((days % CAT_EXPR.length) + CAT_EXPR.length) % CAT_EXPR.length;
+    return '<svg width="116" height="110" viewBox="0 0 126 120">' + _SHADOW + _CEARS + _HEAD + _CWHISK + _CNOSE + CAT_EXPR[i] + '</svg>';
+  }
+  function mascotFor(d) { return S.dogTheme === 'cat' ? catFor(d) : dogFor(d); }
+
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', noteBg: '#fff6ef', noteCats: ['工作', '生活', '待辦'] };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog' };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -358,7 +408,7 @@
     if (funIndex < 0) funIndex = dailyQuote(d);
 
     var fun = '<div class="funcard"><span class="pin">📌 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 今日' + (QUOTE_SET_LABELS[S.quoteSet] || '幹話篇') + '</span>' +
-      dogFor(d) + '<div class="q">「' + esc(currentQuotes()[funIndex]) + '」</div>' +
+      mascotFor(d) + '<div class="q">「' + esc(currentQuotes()[funIndex]) + '」</div>' +
       '<div class="funbtns"><button class="b-more" data-act="more">🎲 換一則</button>' +
       '<button class="b-share" data-act="share">分享 ↗</button></div></div>';
 
@@ -508,25 +558,38 @@
     var qsOpts = ['ganhua', 'inspire', 'bible'].map(function (k) {
       return '<option value="' + k + '"' + (S.quoteSet === k ? ' selected' : '') + '>' + QUOTE_SET_LABELS[k] + '</option>';
     }).join('');
-    var bgs = ['#ffffff', '#fff6ef', '#fff0f3', '#eef4ff', '#eefaf0', '#fffbe6', '#f3eefb', '#f4f1ec'];
+    var dtOpts = [['dog', '醜狗 🐶'], ['cat', '貓貓 🐱']].map(function (k) {
+      return '<option value="' + k[0] + '"' + (S.dogTheme === k[0] ? ' selected' : '') + '>' + k[1] + '</option>';
+    }).join('');
+    var themeSel = '<div class="segtoggle"><button data-theme-set="light" class="' + (S.theme !== 'dark' ? 'on' : '') + '">☀️ 淺色</button>' +
+      '<button data-theme-set="dark" class="' + (S.theme === 'dark' ? 'on' : '') + '">🌙 深色</button></div>';
+    var bgs = ['#fff6ef', '#ffffff', '#fff0f3', '#eef4ff', '#eefaf0', '#fffbe6', '#f3eefb', '#f4f1ec'];
     var bgSwatches = bgs.map(function (c) {
-      return '<button class="bgsw' + (S.noteBg === c ? ' on' : '') + '" data-bg="' + c + '" style="background:' + c + '"></button>';
+      return '<button class="bgsw' + (S.theme !== 'dark' && S.noteBg === c ? ' on' : '') + '" data-bg="' + c + '" style="background:' + c + '"></button>';
     }).join('');
     return '<div class="appbar"><h1>設定</h1></div>' + sync +
-      '<div class="set-row"><span>我的星座</span><select id="setZodiac">' + opts + '</select></div>' +
+      '<div class="set-row"><span>主題</span>' + themeSel + '</div>' +
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:10px"><span>App 背景色<span class="tiny">（淺色主題）</span></span><div class="bgrow">' + bgSwatches + '</div></div>' +
+      '<div class="set-row"><span>插圖主題</span><select id="setDogTheme">' + dtOpts + '</select></div>' +
       '<div class="set-row"><span>每日語錄</span><select id="setQuoteSet">' + qsOpts + '</select></div>' +
+      '<div class="set-row"><span>我的星座</span><select id="setZodiac">' + opts + '</select></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
-      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:10px"><span>筆記背景顏色</span><div class="bgrow">' + bgSwatches + '</div></div>' +
-      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.2</p>';
+      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.3</p>';
   }
 
   // ---------- 繪製 ----------
-  function applyNoteBg() {
-    try { document.documentElement.style.setProperty('--note-bg', S.noteBg || '#fff6ef'); } catch (e) {}
+  function applyTheme() {
+    try {
+      var root = document.documentElement;
+      var dark = S.theme === 'dark';
+      root.setAttribute('data-theme', dark ? 'dark' : 'light');
+      if (dark) root.style.removeProperty('--cream');
+      else root.style.setProperty('--cream', S.noteBg || '#fff6ef');
+    } catch (e) {}
   }
   function render() {
-    applyNoteBg();
+    applyTheme();
     app.innerHTML = tab === 'cal' ? viewCalendar() : tab === 'note' ? viewNotes() : viewSettings();
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     bind();
@@ -606,10 +669,15 @@
     if (sz) sz.onchange = function () { S.zodiac = sz.value; saveSettings(); };
     var sqs = document.getElementById('setQuoteSet');
     if (sqs) sqs.onchange = function () { S.quoteSet = sqs.value; funIndex = -1; saveSettings(); };
+    var sdt = document.getElementById('setDogTheme');
+    if (sdt) sdt.onchange = function () { S.dogTheme = sdt.value; saveSettings(); };
+    document.querySelectorAll('[data-theme-set]').forEach(function (b) {
+      b.onclick = function () { S.theme = b.dataset.themeSet; applyTheme(); saveSettings(); render(); };
+    });
     var sw = document.getElementById('setWeek');
     if (sw) sw.onchange = function () { S.weekStart = +sw.value; saveSettings(); };
     document.querySelectorAll('.bgsw').forEach(function (b) {
-      b.onclick = function () { S.noteBg = b.dataset.bg; applyNoteBg(); saveSettings(); document.querySelectorAll('.bgsw').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+      b.onclick = function () { S.noteBg = b.dataset.bg; S.theme = 'light'; applyTheme(); saveSettings(); render(); };
     });
     var yj = document.getElementById('setYiji');
     if (yj) yj.onclick = function () { S.showYiji = !S.showYiji; saveSettings(); yj.classList.toggle('off', !S.showYiji); };
@@ -849,7 +917,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, noteBg: S.noteBg, noteCats: S.noteCats }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, noteCats: S.noteCats, dogTheme: S.dogTheme }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
