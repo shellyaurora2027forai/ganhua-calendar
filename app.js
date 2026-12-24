@@ -1031,7 +1031,7 @@
   }
 
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#1b1822', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#15151a', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -1363,9 +1363,9 @@
     var themeSel = '<div class="segtoggle"><button data-theme-set="light" class="' + (S.theme !== 'dark' ? 'on' : '') + '">☀️ 淺色</button>' +
       '<button data-theme-set="dark" class="' + (S.theme === 'dark' ? 'on' : '') + '">🌙 深色</button></div>';
     var isDark = S.theme === 'dark';
-    var bgs = isDark ? ['#1b1822', '#14171f', '#1a1512', '#101418', '#1c1320', '#12181a', '#0f1217', '#201a24']
+    var bgs = isDark ? ['#15151a', '#13233f', '#2a1630', '#102a1e', '#2e2012', '#0e2a2c', '#301722', '#1e2633']
       : ['#fff6ef', '#ffffff', '#fff0f3', '#eef4ff', '#eefaf0', '#fffbe6', '#f3eefb', '#f4f1ec'];
-    var curBg = isDark ? (S.darkBg || '#1b1822') : (S.noteBg || '#fff6ef');
+    var curBg = isDark ? (S.darkBg || '#15151a') : (S.noteBg || '#fff6ef');
     var bgSwatches = bgs.map(function (c) {
       return '<button class="bgsw' + (curBg === c ? ' on' : '') + '" data-bg="' + c + '" style="background:' + c + '"></button>';
     }).join('');
@@ -1396,7 +1396,7 @@
       var root = document.documentElement;
       var dark = S.theme === 'dark';
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
-      root.style.setProperty('--cream', dark ? (S.darkBg || '#1b1822') : (S.noteBg || '#fff6ef'));
+      root.style.setProperty('--cream', dark ? (S.darkBg || '#15151a') : (S.noteBg || '#fff6ef'));
     } catch (e) {}
   }
   function render() {
