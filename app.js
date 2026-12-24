@@ -603,38 +603,79 @@
   function horoCacheGet(zkey, d) {
     try { var c = JSON.parse(localStorage.getItem('gh_horo') || '{}'); return c[zkey + '|' + keyOf(d)]; } catch (e) { return null; }
   }
-  function horoCacheSet(zkey, d, text) {
+  function horoCacheSet(zkey, d, text, src) {
     try {
       var c = JSON.parse(localStorage.getItem('gh_horo') || '{}');
       // 只保留最近 30 筆，避免無限增長
       var keys = Object.keys(c); if (keys.length > 30) { keys.slice(0, keys.length - 30).forEach(function (k) { delete c[k]; }); }
-      c[zkey + '|' + keyOf(d)] = { text: text, ts: Date.now() };
+      c[zkey + '|' + keyOf(d)] = { text: text, src: src || 'online', ts: Date.now() };
       localStorage.setItem('gh_horo', JSON.stringify(c));
     } catch (e) {}
   }
-  function fetchHoro(zkey, d) {
+  function zodiacIndex(zkey) { for (var i = 0; i < ZODIACS.length; i++) if (ZODIACS[i][0] === zkey) return i; return 7; }
+  // 把 HTML 區塊轉成帶換行的純文字
+  function blockText(el) {
+    try {
+      var h = el.innerHTML.replace(/<\s*(br|\/p|\/li|\/div|\/h[1-6]|\/tr)\s*>/gi, '\n');
+      var stripped = h.replace(/<[^>]+>/g, '');
+      var dec = new DOMParser().parseFromString(stripped, 'text/html').body.textContent || '';
+      return dec.replace(/[ \t\u00a0]+/g, ' ').replace(/\n[ \t]+/g, '\n').replace(/\n{2,}/g, '\n').trim();
+    } catch (e) { return (el.textContent || '').replace(/\s+/g, ' ').trim(); }
+  }
+  function extractFortune(doc) {
+    var sels = ['.TODAY_CONTENT', '#Content .TODAY_CONTENT', '.daily_content', '#tab1', '.content'];
+    for (var i = 0; i < sels.length; i++) { var el = doc.querySelector(sels[i]); if (el) { var t = blockText(el); if (t && t.length > 30) return t; } }
+    var best = '';
+    var nodes = doc.querySelectorAll('div,section,article,td');
+    for (var j = 0; j < nodes.length; j++) {
+      var tx = blockText(nodes[j]);
+      if (tx && tx.indexOf('運勢') >= 0 && tx.length > best.length && tx.length < 1400) best = tx;
+    }
+    return best || null;
+  }
+  // click108（中文）：經由公用 CORS proxy 取頁面再解析
+  function fetchHoroZh(zkey, d) {
+    var idx = zodiacIndex(zkey);
+    var target = 'https://astro.click108.com.tw/daily_0.php?iAstro=' + idx;
+    var proxy = 'https://api.allorigins.win/get?url=' + encodeURIComponent(target);
+    return fetch(proxy).then(function (r) { return r.json(); }).then(function (j) {
+      var html = j && j.contents; if (!html) return null;
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var t = extractFortune(doc);
+      if (t) { horoCacheSet(zkey, d, t, 'click108'); return { text: t, src: 'click108' }; }
+      return null;
+    });
+  }
+  // 英文來源（備援）
+  function fetchHoroEn(zkey, d) {
     var en = ZOD_EN[zkey] || 'Scorpio';
     var url = 'https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?sign=' + en + '&day=TODAY';
     return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
       var t = j && j.data && j.data.horoscope_data;
-      if (t) { horoCacheSet(zkey, d, t); return t; }
+      if (t) { horoCacheSet(zkey, d, t, 'en'); return { text: t, src: 'en' }; }
       return null;
     });
   }
+  function horoLabel(src) { return src === 'click108' ? '今日運勢（click108）' : (src === 'en' ? '今日運勢（線上·英文）' : '今日運勢（線上）'); }
   // 非同步填入 #horoOnline（render 後呼叫）
   function loadOnlineHoro(d) {
     var el = document.getElementById('horoOnline');
     if (!el) return;
-    var z = zodiacByKey(S.zodiac);
+    var z = zodiacByKey(d && false ? '' : S.zodiac);
     var cached = horoCacheGet(z[0], d);
-    if (cached && cached.text) { el.innerHTML = '<b>今日運勢（線上）</b><br>' + esc(cached.text); return; }
+    if (cached && cached.text) { el.innerHTML = '<b>' + horoLabel(cached.src) + '</b><br>' + esc(cached.text).replace(/\n/g, '<br>'); return; }
     if (!isSameDay(d, new Date())) { el.innerHTML = '<span class="tiny">線上今日運勢只提供「今天」，其他日期顯示下方離線版。</span>'; return; }
-    el.innerHTML = '<span class="tiny">正在取得線上今日運勢…</span>';
-    fetchHoro(z[0], d).then(function (t) {
+    el.innerHTML = '<span class="tiny">正在取得 click108 今日運勢…</span>';
+    function show(res) {
       var e2 = document.getElementById('horoOnline'); if (!e2) return;
-      e2.innerHTML = t ? ('<b>今日運勢（線上）</b><br>' + esc(t)) : '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
+      if (res && res.text) e2.innerHTML = '<b>' + horoLabel(res.src) + '</b><br>' + esc(res.text).replace(/\n/g, '<br>');
+      else e2.innerHTML = '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
+    }
+    fetchHoroZh(z[0], d).then(function (res) {
+      if (res && res.text) { show(res); return; }
+      return fetchHoroEn(z[0], d).then(show);
     }).catch(function () {
-      var e2 = document.getElementById('horoOnline'); if (e2) e2.innerHTML = '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
+      fetchHoroEn(z[0], d).then(show).catch(function () { show(null); });
     });
   }
 
@@ -1059,7 +1100,7 @@
       '<div class="horo-stars"><div class="tiny" style="margin-bottom:2px">今日指數</div>' +
       hrow('整體', h.overall) + hrow('愛情', h.love) + hrow('財運', h.wealth) +
       '<p class="tiny" style="font-size:12px;color:var(--text3);line-height:1.7;margin-top:6px">' + esc(h.text) + ' 幸運色：' + esc(h.color) + '。</p></div>' +
-      '<p class="tiny">＊星級為娛樂指數；' + (S.onlineHoro ? '上方今日運勢取自線上來源（英文）' : '目前為離線版') + '，非專業占星</p></div>';
+      '<p class="tiny">＊星級為娛樂指數；' + (S.onlineHoro ? '上方今日運勢優先取自 click108（中文），取不到才用英文/離線' : '目前為離線版') + '，非專業占星</p></div>';
 
     var back = '<button class="linkbtn" data-act="back">← 回到月檢視</button>';
     return fun + dhead + eventsCard(d) + yiji + horo + omikujiCard(d) + back;
@@ -1251,7 +1292,7 @@
       '<span class="tiny">上傳 .txt（一行一句）即可新增一種語錄，每日隨機出現</span></div>' +
       '<div class="set-row"><span>我的星座</span><select id="setZodiac">' + opts + '</select></div>' +
       '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:4px"><div style="display:flex;justify-content:space-between;align-items:center;width:100%"><span>線上今日運勢</span><button class="sw' + (S.onlineHoro ? '' : ' off') + '" id="setOnlineHoro"></button></div>' +
-      '<span class="tiny">開啟＝抓線上今日運勢（英文來源，取不到時自動用離線版）；關閉＝純離線版</span></div>' +
+      '<span class="tiny">開啟＝抓線上今日運勢（優先 click108 中文，取不到自動用英文／離線版）；關閉＝純離線版</span></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
       '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.3</p>';
