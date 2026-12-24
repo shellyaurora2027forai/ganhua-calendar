@@ -1683,7 +1683,8 @@
       sync = '<div class="set-row"><span>雲端同步</span><span class="tiny">需連網</span></div>';
     } else if (fbUser) {
       sync = '<div class="set-row"><span>雲端同步<br><span class="tiny">' + esc(fbUser.email || '已登入') + '</span></span>' +
-        '<button class="syncbtn out" id="fbSignOut">登出</button></div>' +
+        '<div class="inline-ctrl"><button class="minibtn" id="fbSyncNow">立即同步</button>' +
+        '<button class="syncbtn out" id="fbSignOut">登出</button></div></div>' +
         (syncStateText() ? '<p class="tiny" style="text-align:center;margin:-2px 0 10px">' + syncStateText() + '</p>' : '');
     } else {
       sync = '<div class="set-row"><span>雲端同步<br><span class="tiny">登入後行程/任務/提醒/筆記會自動同步到其他裝置</span></span>' +
@@ -1872,6 +1873,8 @@
     if (si) si.onclick = signIn;
     var so = document.getElementById('fbSignOut');
     if (so) so.onclick = signOutFb;
+    var snw = document.getElementById('fbSyncNow');
+    if (snw) snw.onclick = function () { if (!fbUser) { toast('請先登入'); return; } toast('開始同步…'); pushNow(); };
   }
 
   function shareQuote() {
@@ -2071,13 +2074,45 @@
     } catch (e) { toast('此裝置不支援螢光筆'); }
   }
 
+  // 壓縮圖片（縮到最長邊 1000px、JPEG 0.72），避免 base64 過大無法雲端同步
+  function compressDataUrl(src, cb) {
+    try {
+      var img = new Image();
+      img.onload = function () {
+        var mx = 1000, w = img.width, h = img.height;
+        if (w > mx || h > mx) { if (w >= h) { h = Math.round(h * mx / w); w = mx; } else { w = Math.round(w * mx / h); h = mx; } }
+        try {
+          var c = document.createElement('canvas'); c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          cb(c.toDataURL('image/jpeg', 0.72));
+        } catch (e) { cb(src); }
+      };
+      img.onerror = function () { cb(src); };
+      img.src = src;
+    } catch (e) { cb(src); }
+  }
+  // 把筆記內文裡過大的 base64 圖片重新壓縮（回傳 Promise）
+  function compressBodyImages(html) {
+    var re = /<img[^>]*src="(data:image\/[^"]+)"[^>]*>/gi, m, srcs = [];
+    while ((m = re.exec(html))) { srcs.push(m[1]); }
+    if (!srcs.length) return Promise.resolve(html);
+    return Promise.all(srcs.map(function (s) {
+      return new Promise(function (res) { if (s.length > 100000) compressDataUrl(s, res); else res(s); });
+    })).then(function (outs) {
+      var i = 0;
+      return html.replace(/(<img[^>]*src=")(data:image\/[^"]+)("[^>]*>)/gi, function (full, a, s, b) { return a + (outs[i++] || s) + b; });
+    });
+  }
+
   document.getElementById('imgPick').onchange = function () {
     var f = this.files && this.files[0];
     if (!f) return;
     var reader = new FileReader();
     reader.onload = function () {
-      eBody.focus();
-      document.execCommand('insertHTML', false, '<img src="' + reader.result + '">');
+      compressDataUrl(reader.result, function (small) {
+        eBody.focus();
+        document.execCommand('insertHTML', false, '<img src="' + small + '">');
+      });
     };
     reader.readAsDataURL(f);
     this.value = '';
@@ -2142,7 +2177,7 @@
     appId: "1:827716818563:web:2c88eb46e54e5a855bedb6"
   };
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
-  var applyingRemote = false, pushTimer = null, syncState = 'off';
+  var applyingRemote = false, pushTimer = null, syncState = 'off', lastSyncErr = '';
 
   function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro }; }
 
@@ -2192,12 +2227,30 @@
     var localStr = JSON.stringify({ notes: NOTES, events: EVENTS, settings: pickSettings() });
     if (cloudStr !== localStr) pushNow(); // 本機有雲端沒有的資料 → 上傳合併結果
   }
-  function pushNow() {
+  function docBytes() { try { return JSON.stringify({ notes: NOTES, events: EVENTS, settings: pickSettings() }).length; } catch (e) { return 0; } }
+  function pushNow(_retried) {
     if (!fbUser || !fbDoc) return;
-    syncState = 'syncing'; updateSyncRow();
+    syncState = 'syncing'; lastSyncErr = ''; updateSyncRow();
     fbDoc.set({ notes: NOTES, events: EVENTS, settings: pickSettings(), rev: Date.now() })
       .then(function () { syncState = 'synced'; updateSyncRow(); })
-      .catch(function () { syncState = 'error'; updateSyncRow(); });
+      .catch(function (err) {
+        var msg = String((err && (err.message || err.code)) || '');
+        // 文件過大（Firestore 單筆上限 ~1MB，多半是筆記內嵌大圖）→ 自動壓縮圖片後重試一次
+        if (!_retried && (/bytes|size|invalid-argument|too large|exceeds/i.test(msg) || docBytes() > 1000000)) {
+          syncState = 'syncing'; lastSyncErr = '筆記圖片過大，正在自動壓縮…'; updateSyncRow();
+          recompressAllNotes().then(function () { saveLocalNotes(); pushNow(true); });
+          return;
+        }
+        syncState = 'error'; lastSyncErr = msg || '未知錯誤'; updateSyncRow();
+      });
+  }
+  function saveLocalNotes() { try { localStorage.setItem('gh_notes', JSON.stringify(NOTES)); } catch (e) {} }
+  // 重新壓縮所有筆記內的圖片（修復已存在的大圖）
+  function recompressAllNotes() {
+    return Promise.all(NOTES.map(function (n) {
+      if (!n.body || n.body.indexOf('data:image') < 0) return Promise.resolve();
+      return compressBodyImages(n.body).then(function (nb) { if (nb !== n.body) { n.body = nb; n.updated = Date.now(); } });
+    }));
   }
   function schedulePush() {
     if (applyingRemote || !fbUser) return;
@@ -2206,8 +2259,8 @@
   }
   function updateSyncRow() { if (tab === 'set') render(); }
   function syncStateText() {
-    return syncState === 'syncing' ? '同步中…' : syncState === 'synced' ? '✓ 已同步到雲端'
-      : syncState === 'error' ? '⚠ 同步發生問題，請檢查網路' : '';
+    return syncState === 'syncing' ? (lastSyncErr || '同步中…') : syncState === 'synced' ? '✓ 已同步到雲端'
+      : syncState === 'error' ? ('⚠ 同步發生問題：' + (lastSyncErr || '請檢查網路')) : '';
   }
   function signIn() {
     if (typeof firebase === 'undefined') { toast('請連網後再登入'); return; }
