@@ -1182,6 +1182,111 @@
   function keyOf(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
   function eventsOn(d) { return (EVENTS[keyOf(d)] || []).filter(function (e) { return !e.deleted; }); }
 
+  // ---------- 訂閱行事曆（.ics / webcal）----------
+  var ICS_EVENTS = (function () { try { return JSON.parse(localStorage.getItem('gh_ics_events') || '{}'); } catch (e) { return {}; } })();
+  function icsOn(d) { return ICS_EVENTS[keyOf(d)] || []; }
+  function unfoldICS(text) { return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n[ \t]/g, ''); }
+  function icsUnescape(s) { return String(s).replace(/\\n/gi, ' ').replace(/\\,/g, ',').replace(/\\;/g, ';').replace(/\\\\/g, '\\').trim(); }
+  function parseICSDate(val) {
+    var m = String(val).match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);
+    if (!m) return null;
+    var allday = !m[4], dt;
+    if (allday) dt = new Date(+m[1], +m[2] - 1, +m[3]);
+    else if (m[7] === 'Z') dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]));
+    else dt = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    return { date: dt, allday: allday };
+  }
+  function hhmm(dt) { var h = dt.getHours(), mm = dt.getMinutes(); return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; }
+  function icsPush(map, dt, summary, allday) {
+    var k = dt.getFullYear() + '-' + (dt.getMonth() + 1) + '-' + dt.getDate();
+    (map[k] = map[k] || []).push({ summary: summary, time: allday ? '' : hhmm(dt), allday: allday });
+  }
+  var ICS_DOW = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+  function expandRRule(start, rrule, summary, allday, map, winStart, winEnd) {
+    var parts = {}; rrule.split(';').forEach(function (p) { var kv = p.split('='); parts[kv[0]] = kv[1]; });
+    var freq = parts.FREQ; if (!freq) return;
+    var interval = parseInt(parts.INTERVAL || '1', 10) || 1;
+    var count = parts.COUNT ? parseInt(parts.COUNT, 10) : null;
+    var until = null; if (parts.UNTIL) { var u = parseICSDate(parts.UNTIL); until = u ? u.date : null; }
+    var byday = parts.BYDAY ? parts.BYDAY.split(',') : null;
+    var made = 0, iter = 0, cur = new Date(start.getTime());
+    while (iter++ < 2000) {
+      if (until && cur > until) break;
+      if (count && made >= count) break;
+      if (cur > winEnd) break;
+      if (freq === 'WEEKLY' && byday) {
+        var ws = new Date(cur); ws.setDate(cur.getDate() - cur.getDay());
+        byday.forEach(function (bd) {
+          var wd = ICS_DOW[bd.slice(-2)]; if (wd == null) return;
+          var dt = new Date(ws); dt.setDate(ws.getDate() + wd); dt.setHours(cur.getHours(), cur.getMinutes(), 0, 0);
+          if (dt >= start && (!until || dt <= until) && dt >= winStart && dt <= winEnd) icsPush(map, dt, summary, allday);
+        });
+        made++; cur.setDate(cur.getDate() + 7 * interval);
+      } else {
+        if (cur >= winStart && cur <= winEnd) icsPush(map, cur, summary, allday);
+        made++;
+        if (freq === 'DAILY') cur.setDate(cur.getDate() + interval);
+        else if (freq === 'WEEKLY') cur.setDate(cur.getDate() + 7 * interval);
+        else if (freq === 'MONTHLY') cur.setMonth(cur.getMonth() + interval);
+        else if (freq === 'YEARLY') cur.setFullYear(cur.getFullYear() + interval);
+        else break;
+      }
+    }
+  }
+  function parseICS(text) {
+    var lines = unfoldICS(text).split('\n');
+    var map = {}, now = new Date();
+    var winStart = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+    var winEnd = new Date(now.getFullYear(), now.getMonth() + 7, 0);
+    var inEv = false, cur = null;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      if (line.indexOf('BEGIN:VEVENT') === 0) { inEv = true; cur = {}; continue; }
+      if (line.indexOf('END:VEVENT') === 0) {
+        if (cur && cur.start) {
+          var st = parseICSDate(cur.start);
+          if (st) {
+            var sm = cur.summary || '(無標題)';
+            if (cur.rrule) expandRRule(st.date, cur.rrule, sm, st.allday, map, winStart, winEnd);
+            else if (st.date >= winStart && st.date <= winEnd) icsPush(map, st.date, sm, st.allday);
+          }
+        }
+        inEv = false; cur = null; continue;
+      }
+      if (!inEv) continue;
+      var ci = line.indexOf(':'); if (ci < 0) continue;
+      var name = line.slice(0, ci).split(';')[0], val = line.slice(ci + 1);
+      if (name === 'SUMMARY') cur.summary = icsUnescape(val);
+      else if (name === 'DTSTART') cur.start = val.trim();
+      else if (name === 'RRULE') cur.rrule = val.trim();
+    }
+    Object.keys(map).forEach(function (k) { map[k].sort(function (a, b) { return (a.time || '').localeCompare(b.time || ''); }); });
+    return map;
+  }
+  function saveICSEvents(map) { ICS_EVENTS = map; try { localStorage.setItem('gh_ics_events', JSON.stringify(map)); } catch (e) {} }
+  function fetchICS(url) {
+    var u = url.trim().replace(/^webcal:\/\//i, 'https://');
+    return fetchBytes(u).then(function (buf) {
+      var text = new TextDecoder('utf-8').decode(buf);
+      if (text.indexOf('BEGIN:VCALENDAR') < 0 && text.indexOf('BEGIN:VEVENT') < 0) return null;
+      var map = parseICS(text);
+      saveICSEvents(map);
+      try { localStorage.setItem('gh_ics_meta', JSON.stringify({ url: url, at: Date.now() })); } catch (e) {}
+      return map;
+    });
+  }
+  function refreshICS(cb) {
+    if (!S.icsUrl) { if (cb) cb('none'); return; }
+    fetchICS(S.icsUrl).then(function (m) { if (m) { render(); if (cb) cb('ok'); } else if (cb) cb('bad'); })
+      .catch(function () { if (cb) cb('err'); });
+  }
+  function maybeRefreshICS() {
+    if (!S.icsUrl) return;
+    var meta; try { meta = JSON.parse(localStorage.getItem('gh_ics_meta') || '{}'); } catch (e) { meta = {}; }
+    // 網址變了，或距上次抓取超過 6 小時 → 重新抓
+    if (meta.url !== S.icsUrl || !meta.at || (Date.now() - meta.at > 6 * 3600 * 1000)) refreshICS();
+  }
+
   // ---------- 台灣國定假日（規則判斷；特殊補假可能略有出入）----------
   function isTWHoliday(d, lunar) {
     var m = d.getMonth() + 1, day = d.getDate();
@@ -1376,7 +1481,7 @@
   }
 
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#15151a', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#15151a', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true, icsUrl: '' };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -1469,14 +1574,15 @@
       var hasS = evs.some(function (e) { return e.type === 'schedule'; });
       var hasT = evs.some(function (e) { return e.type === 'task'; });
       var hasR = evs.some(function (e) { return e.type === 'remind'; });
-      var marks = (hasS || hasT || hasR) ? '<span class="marks">' + (hasS ? '<i class="ds"></i>' : '') + (hasT ? '<i class="dt"></i>' : '') + (hasR ? '<i class="dr"></i>' : '') + '</span>' : '';
+      var hasI = icsOn(date).length > 0;
+      var marks = (hasS || hasT || hasR || hasI) ? '<span class="marks">' + (hasS ? '<i class="ds"></i>' : '') + (hasT ? '<i class="dt"></i>' : '') + (hasR ? '<i class="dr"></i>' : '') + (hasI ? '<i class="di"></i>' : '') + '</span>' : '';
       cells += '<div class="cell' + ((isWeekend || isHol) ? ' red' : '') + (isToday ? ' today' : '') + '" data-day="' + dn + '">' +
         marks + '<span class="g">' + dn + '</span><span class="l">' + esc(L.day) + '</span></div>';
     }
     var dows = dowLabels().map(function (d) { return '<span style="color:' + ((d === '日' || d === '六') ? 'var(--red)' : '') + '">' + d + '</span>'; }).join('');
     return '<div class="mrow"><button class="arrow" data-nav="pm">‹</button><b>' + y + ' 年 ' + (m + 1) + ' 月</b><button class="arrow" data-nav="nm">›</button></div>' +
       '<div class="dow">' + dows + '</div><div class="mgrid">' + cells + '</div>' +
-      '<div class="mlegend"><span><i class="ds"></i> 行程</span><span><i class="dt"></i> 任務</span><span><i class="dr"></i> 提醒</span><span><span class="redk">紅字</span> 假日／週末</span></div>';
+      '<div class="mlegend"><span><i class="ds"></i> 行程</span><span><i class="dt"></i> 任務</span><span><i class="dr"></i> 提醒</span><span><i class="di"></i> 訂閱</span><span><span class="redk">紅字</span> 假日／週末</span></div>';
   }
 
   function yearBody() {
@@ -1596,7 +1702,13 @@
         '<span class="ev-tag ' + meta.tag + '">' + meta.label + '</span>' +
         '<span class="ev-text' + (e.done ? ' done' : '') + '">' + esc(e.text) + '</span>' +
         '<button class="ev-del" data-evdel="' + e.id + '">×</button></div>';
-    }).join('') : '<div class="ev-empty">這天還沒有行程、任務或提醒</div>';
+    }).join('') : '';
+    var ics = icsOn(d).map(function (e) {
+      return '<div class="ev-item ics"><span class="ev-dot di"></span>' +
+        '<span class="ev-tag tag-ics">訂閱</span>' +
+        '<span class="ev-text">' + (e.time ? '<b>' + esc(e.time) + '</b> ' : '') + esc(e.summary) + '</span></div>';
+    }).join('');
+    if (!list && !ics) list = '<div class="ev-empty">這天還沒有行程、任務或提醒</div>';
     return '<div class="card"><div class="ct">🗓️ 今日行程・任務・提醒</div>' +
       '<div class="evadd">' +
       '<div class="typechips">' +
@@ -1606,7 +1718,7 @@
       '</div>' +
       '<div class="evrow"><input id="evInput" placeholder="輸入內容…" autocomplete="off">' +
       '<button class="evadd-btn" id="evAdd">新增</button></div>' +
-      '</div><div class="evlist">' + list + '</div></div>';
+      '</div><div class="evlist">' + ics + list + '</div></div>';
   }
   function fmtList(a) { return (!a || !a.length) ? '—' : a.slice(0, 6).join(' · '); }
   function hrow(label, v) { return '<div class="horo-item"><span>' + label + '</span><span class="stars">' + starStr(v) + '</span></div>'; }
@@ -1733,7 +1845,20 @@
       '<span class="tiny">開啟＝抓線上今日運勢（優先 click108 中文，取不到自動用英文／離線版）；關閉＝純離線版</span></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
-      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.3</p>';
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>訂閱行事曆（iPhone／Google）</span>' +
+      '<input id="icsUrl" class="icsinput" placeholder="貼上行事曆網址（.ics 或 webcal://）" value="' + esc(S.icsUrl || '') + '" autocomplete="off">' +
+      '<div class="inline-ctrl"><button class="minibtn" id="icsSave">儲存並更新</button>' +
+      (S.icsUrl ? '<button class="minibtn" id="icsRefresh">立即更新</button><button class="minibtn del" id="icsClear">清除</button>' : '') + '</div>' +
+      '<span class="tiny" id="icsStatus">' + icsStatusText() + '</span>' +
+      '<span class="tiny">把 iPhone／Google 行事曆的訂閱網址貼進來，行程會自動顯示在日曆上（唯讀）。取得網址的方法我會另外教你。</span></div>' +
+      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.4</p>';
+  }
+  function icsStatusText() {
+    if (!S.icsUrl) return '目前未訂閱';
+    var meta; try { meta = JSON.parse(localStorage.getItem('gh_ics_meta') || '{}'); } catch (e) { meta = {}; }
+    var cnt = 0; Object.keys(ICS_EVENTS).forEach(function (k) { cnt += ICS_EVENTS[k].length; });
+    if (meta.at) { var dt = new Date(meta.at); return '已訂閱 · 共 ' + cnt + ' 筆事件 · 最後更新 ' + (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + hhmm(dt); }
+    return '已訂閱，尚未抓取';
   }
 
   // ---------- 繪製 ----------
@@ -1862,6 +1987,19 @@
     });
     var sw = document.getElementById('setWeek');
     if (sw) sw.onchange = function () { S.weekStart = +sw.value; saveSettings(); };
+    var icsSave = document.getElementById('icsSave');
+    if (icsSave) icsSave.onclick = function () {
+      var u = (document.getElementById('icsUrl').value || '').trim();
+      if (u && !/^(https?:|webcal:)/i.test(u)) { toast('請貼完整網址（http、https 或 webcal 開頭）'); return; }
+      S.icsUrl = u; saveSettings();
+      if (!u) { saveICSEvents({}); try { localStorage.removeItem('gh_ics_meta'); } catch (e) {} render(); return; }
+      toast('正在抓取行事曆…');
+      refreshICS(function (r) { toast(r === 'ok' ? '行事曆已更新 ✓' : r === 'bad' ? '網址內容不是行事曆格式' : '抓取失敗，稍後再試'); render(); });
+    };
+    var icsRefresh = document.getElementById('icsRefresh');
+    if (icsRefresh) icsRefresh.onclick = function () { toast('更新中…'); refreshICS(function (r) { toast(r === 'ok' ? '已更新 ✓' : '更新失敗，稍後再試'); render(); }); };
+    var icsClear = document.getElementById('icsClear');
+    if (icsClear) icsClear.onclick = function () { if (!confirm('取消訂閱並清除已抓取的行事曆？')) return; S.icsUrl = ''; saveSettings(); saveICSEvents({}); try { localStorage.removeItem('gh_ics_meta'); } catch (e) {} render(); };
     document.querySelectorAll('.bgsw').forEach(function (b) {
       b.onclick = function () { if (S.theme === 'dark') S.darkBg = b.dataset.bg; else S.noteBg = b.dataset.bg; applyTheme(); saveSettings(); render(); };
     });
@@ -2179,7 +2317,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off', lastSyncErr = '';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro, icsUrl: S.icsUrl || '' }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
@@ -2208,6 +2346,7 @@
   }
   function applyRemote(data) {
     applyingRemote = true;
+    var prevIcs = S.icsUrl;
     try {
       if (data) {
         NOTES = mergeNotes(NOTES, data.notes);
@@ -2219,6 +2358,7 @@
       }
     } finally { applyingRemote = false; }
     render();
+    if (S.icsUrl && S.icsUrl !== prevIcs) maybeRefreshICS(); // 另一台設定的訂閱網址同步過來 → 抓取
   }
   function onRemote(snap) {
     var data = snap.exists ? snap.data() : null;
@@ -2295,5 +2435,6 @@
   } else {
     render();
     initFirebase();
+    maybeRefreshICS();
   }
 })();
