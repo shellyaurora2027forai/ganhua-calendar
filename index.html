@@ -226,6 +226,12 @@
   .efields .ebody ul,.efields .ebody ol{padding-left:1.6em;margin:4px 0}
   .efields .ebody h2{font-size:19px;font-weight:800;margin:8px 0 4px}
   /* 設定：筆記背景色 + 分類篩選 */
+  .inline-ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .inline-ctrl select{border:1.5px solid var(--line);border-radius:10px;padding:6px 10px;
+    background:var(--card);color:var(--ink);font-weight:700;font-family:inherit}
+  .minibtn{border:none;border-radius:999px;background:var(--grape);color:#fff;
+    font-size:13px;font-weight:700;font-family:inherit;padding:7px 12px}
+  .minibtn.del{background:#f1e7ef;color:#b5536a}
   .segtoggle{display:flex;background:var(--seg);border-radius:12px;padding:3px;gap:2px}
   .segtoggle button{border:none;background:none;font:inherit;font-size:13px;font-weight:700;
     color:var(--text3);padding:7px 14px;border-radius:10px}
@@ -295,6 +301,7 @@
     </div>
   </div>
   <input type="file" id="imgPick" accept="image/*" style="display:none">
+  <input type="file" id="txtPick" accept=".txt,text/plain" style="display:none">
 
   <div class="toast" id="toast"></div>
 

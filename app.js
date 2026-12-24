@@ -73,7 +73,18 @@
   ];
   var QUOTE_SETS = { ganhua: QUOTES, inspire: INSPIRE, bible: BIBLE };
   var QUOTE_SET_LABELS = { ganhua: '幹話篇', inspire: '立志篇', bible: '聖經篇' };
-  function currentQuotes() { return QUOTE_SETS[S.quoteSet] || QUOTES; }
+  function customSet(id) { return (S.customQuotes || []).filter(function (c) { return c.id === id; })[0]; }
+  function currentQuotes() {
+    if (S.quoteSet && S.quoteSet.indexOf('c:') === 0) {
+      var c = customSet(S.quoteSet.slice(2));
+      if (c && c.lines && c.lines.length) return c.lines;
+    }
+    return QUOTE_SETS[S.quoteSet] || QUOTES;
+  }
+  function quoteSetLabel(k) {
+    if (k && k.indexOf('c:') === 0) { var c = customSet(k.slice(2)); return c ? c.name : '自訂'; }
+    return QUOTE_SET_LABELS[k] || '幹話篇';
+  }
 
   // ---------- 星座 ----------
   var ZODIACS = [
@@ -277,7 +288,7 @@
   function mascotFor(d) { return S.dogTheme === 'cat' ? catFor(d) : dogFor(d); }
 
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog' };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [] };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -407,7 +418,7 @@
     var wd = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
     if (funIndex < 0) funIndex = dailyQuote(d);
 
-    var fun = '<div class="funcard"><span class="pin">📌 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 今日' + (QUOTE_SET_LABELS[S.quoteSet] || '幹話篇') + '</span>' +
+    var fun = '<div class="funcard"><span class="pin">📌 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 今日' + esc(quoteSetLabel(S.quoteSet)) + '</span>' +
       mascotFor(d) + '<div class="q">「' + esc(currentQuotes()[funIndex]) + '」</div>' +
       '<div class="funbtns"><button class="b-more" data-act="more">🎲 換一則</button>' +
       '<button class="b-share" data-act="share">分享 ↗</button></div></div>';
@@ -558,6 +569,11 @@
     var qsOpts = ['ganhua', 'inspire', 'bible'].map(function (k) {
       return '<option value="' + k + '"' + (S.quoteSet === k ? ' selected' : '') + '>' + QUOTE_SET_LABELS[k] + '</option>';
     }).join('');
+    qsOpts += (S.customQuotes || []).map(function (c) {
+      var v = 'c:' + c.id;
+      return '<option value="' + v + '"' + (S.quoteSet === v ? ' selected' : '') + '>' + esc(c.name) + '（' + c.lines.length + '句）</option>';
+    }).join('');
+    var isCustomQuote = S.quoteSet && S.quoteSet.indexOf('c:') === 0;
     var dtOpts = [['dog', '醜狗 🐶'], ['cat', '貓貓 🐱']].map(function (k) {
       return '<option value="' + k[0] + '"' + (S.dogTheme === k[0] ? ' selected' : '') + '>' + k[1] + '</option>';
     }).join('');
@@ -571,7 +587,11 @@
       '<div class="set-row"><span>主題</span>' + themeSel + '</div>' +
       '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:10px"><span>App 背景色<span class="tiny">（淺色主題）</span></span><div class="bgrow">' + bgSwatches + '</div></div>' +
       '<div class="set-row"><span>插圖主題</span><select id="setDogTheme">' + dtOpts + '</select></div>' +
-      '<div class="set-row"><span>每日語錄</span><select id="setQuoteSet">' + qsOpts + '</select></div>' +
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>每日語錄</span>' +
+      '<div class="inline-ctrl"><select id="setQuoteSet">' + qsOpts + '</select>' +
+      '<button class="minibtn" id="qsUpload">＋上傳 txt</button>' +
+      (isCustomQuote ? '<button class="minibtn del" id="qsDelete">刪除</button>' : '') + '</div>' +
+      '<span class="tiny">上傳 .txt（一行一句）即可新增一種語錄，每日隨機出現</span></div>' +
       '<div class="set-row"><span>我的星座</span><select id="setZodiac">' + opts + '</select></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
@@ -668,7 +688,16 @@
     var sz = document.getElementById('setZodiac');
     if (sz) sz.onchange = function () { S.zodiac = sz.value; saveSettings(); };
     var sqs = document.getElementById('setQuoteSet');
-    if (sqs) sqs.onchange = function () { S.quoteSet = sqs.value; funIndex = -1; saveSettings(); };
+    if (sqs) sqs.onchange = function () { S.quoteSet = sqs.value; funIndex = -1; saveSettings(); render(); };
+    var qsU = document.getElementById('qsUpload');
+    if (qsU) qsU.onclick = function () { document.getElementById('txtPick').click(); };
+    var qsD = document.getElementById('qsDelete');
+    if (qsD) qsD.onclick = function () {
+      if (!confirm('刪除目前這組語錄？')) return;
+      var id = S.quoteSet.slice(2);
+      S.customQuotes = (S.customQuotes || []).filter(function (c) { return c.id !== id; });
+      S.quoteSet = 'ganhua'; funIndex = -1; saveSettings(); render();
+    };
     var sdt = document.getElementById('setDogTheme');
     if (sdt) sdt.onchange = function () { S.dogTheme = sdt.value; saveSettings(); };
     document.querySelectorAll('[data-theme-set]').forEach(function (b) {
@@ -896,6 +925,25 @@
     this.value = '';
   };
 
+  document.getElementById('txtPick').onchange = function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var lines = String(reader.result || '').split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) { return s.length; });
+      if (!lines.length) { toast('這個檔案沒有可用的句子'); return; }
+      var def = f.name.replace(/\.txt$/i, '');
+      var name = (prompt('這組語錄的名稱', def) || '').trim() || def || '我的語錄';
+      var id = 'q' + Date.now().toString(36);
+      S.customQuotes = (S.customQuotes || []).concat([{ id: id, name: name, lines: lines }]);
+      S.quoteSet = 'c:' + id; funIndex = -1;
+      saveSettings(); render();
+      toast('已新增語錄「' + name + '」（' + lines.length + ' 句）');
+    };
+    reader.readAsText(f, 'utf-8');
+  };
+
   // ---------- 底部導覽 ----------
   document.querySelectorAll('nav button').forEach(function (b) {
     b.onclick = function () { tab = b.dataset.tab; if (tab === 'cal' && calView === 'day') { } render(); };
@@ -917,7 +965,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, noteCats: S.noteCats, dogTheme: S.dogTheme }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
