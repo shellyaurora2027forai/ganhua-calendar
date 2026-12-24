@@ -603,12 +603,12 @@
   function horoCacheGet(zkey, d) {
     try { var c = JSON.parse(localStorage.getItem('gh_horo') || '{}'); return c[zkey + '|' + keyOf(d)]; } catch (e) { return null; }
   }
-  function horoCacheSet(zkey, d, text, src) {
+  function horoCacheSet(zkey, d, payload) {
     try {
       var c = JSON.parse(localStorage.getItem('gh_horo') || '{}');
       // 只保留最近 30 筆，避免無限增長
       var keys = Object.keys(c); if (keys.length > 30) { keys.slice(0, keys.length - 30).forEach(function (k) { delete c[k]; }); }
-      c[zkey + '|' + keyOf(d)] = { text: text, src: src || 'online', ts: Date.now() };
+      c[zkey + '|' + keyOf(d)] = { text: payload.text, sections: payload.sections || null, src: payload.src || 'online', ts: Date.now() };
       localStorage.setItem('gh_horo', JSON.stringify(c));
     } catch (e) {}
   }
@@ -674,15 +674,33 @@
     ['科技紫微', '熱門服務', '限時', '下載APP', '明日運勢', '本周運勢', '本月運勢', '2027運勢', '紫微', '姓名', '![', '](http'].forEach(function (m) {
       var k = seg.indexOf(m); if (k > 20) seg = seg.slice(0, k);
     });
-    seg = seg.replace(/\*\*/g, '').replace(/\n{2,}/g, '\n').trim();
+    seg = seg.replace(/\*\*/g, '').replace(/\s*\[[^\]]*$/, '').replace(/\n{2,}/g, '\n').trim();
     return seg.length > 30 ? seg : null;
   }
+  // 把 click108 文字拆成 整體/愛情/事業/財運 四項（星級＋文字）
+  function parseClick108Sections(text) {
+    if (!text) return null;
+    var labels = ['整體運勢', '愛情運勢', '事業運勢', '財運運勢'];
+    var out = [];
+    for (var i = 0; i < labels.length; i++) {
+      var s = text.indexOf(labels[i]); if (s < 0) continue;
+      var e = text.length;
+      for (var j = 0; j < labels.length; j++) { if (j === i) continue; var p = text.indexOf(labels[j], s + labels[i].length); if (p >= 0 && p < e) e = p; }
+      var rest = text.slice(s + labels[i].length, e);
+      var sm = rest.match(/[★☆]+/);
+      var stars = sm ? sm[0] : '';
+      var txt = rest.replace(/[★☆]+/, '').replace(/^[\s:：]+/, '').replace(/\s*\[[^\]]*$/, '').replace(/\s+$/, '').trim();
+      if (txt) out.push({ label: labels[i].replace('運勢', ''), stars: stars, text: txt });
+    }
+    return out.length >= 2 ? out : null;
+  }
+  function buildHoro(text, src) { return { text: text, sections: (src === 'click108' ? parseClick108Sections(text) : null), src: src }; }
   function fetchHoroJina(zkey, d) {
     var idx = zodiacIndex(zkey);
     var target = 'https://astro.click108.com.tw/daily_0.php?iAstro=' + idx;
     return fetch('https://r.jina.ai/' + target).then(function (r) { return r.text(); }).then(function (txt) {
       var t = parseJinaText(txt);
-      if (t) { horoCacheSet(zkey, d, t, 'click108'); return { text: t, src: 'click108' }; }
+      if (t) { var p = buildHoro(t, 'click108'); horoCacheSet(zkey, d, p); return p; }
       return null;
     });
   }
@@ -701,7 +719,7 @@
       var html = decodePage(buf); if (!html) return null;
       var doc = new DOMParser().parseFromString(html, 'text/html');
       var t = extractClick108(doc);
-      if (t) { horoCacheSet(zkey, d, t, 'click108'); return { text: t, src: 'click108' }; }
+      if (t) { var p = buildHoro(t, 'click108'); horoCacheSet(zkey, d, p); return p; }
       return null;
     });
   }
@@ -711,30 +729,46 @@
     var url = 'https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?sign=' + en + '&day=TODAY';
     return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
       var t = j && j.data && j.data.horoscope_data;
-      if (t) { horoCacheSet(zkey, d, t, 'en'); return { text: t, src: 'en' }; }
+      if (t) { var p = { text: t, sections: null, src: 'en' }; horoCacheSet(zkey, d, p); return p; }
       return null;
     });
   }
   function horoLabel(src) { return src === 'click108' ? '今日運勢（click108）' : (src === 'en' ? '今日運勢（線上·英文）' : '今日運勢（線上）'); }
   // 非同步填入 #horoOnline（render 後呼叫）
+  function renderHoroResult(res) {
+    var e2 = document.getElementById('horoOnline'); if (!e2) return;
+    var stars = document.getElementById('horoStars');
+    // 舊版快取只有 text 沒有 sections，這裡即時補拆
+    if (res && res.src === 'click108' && (!res.sections || !res.sections.length) && res.text) { res.sections = parseClick108Sections(res.text); }
+    if (res && res.sections && res.sections.length) {
+      var rows = res.sections.map(function (s) {
+        return '<div class="ho-row"><div class="ho-head"><span class="ho-label">' + esc(s.label) + '</span>' +
+          (s.stars ? '<span class="ho-stars">' + esc(s.stars) + '</span>' : '') + '</div>' +
+          '<div class="ho-text">' + esc(s.text) + '</div></div>';
+      }).join('');
+      e2.innerHTML = '<div class="ho-title">' + horoLabel(res.src) + '</div>' + rows;
+      if (stars) stars.style.display = 'none'; // click108 已有真實評等，隱藏娛樂星級
+    } else if (res && res.text) {
+      e2.innerHTML = '<b>' + horoLabel(res.src) + '</b><br>' + esc(res.text).replace(/\n/g, '<br>');
+      if (stars) stars.style.display = '';
+    } else {
+      e2.innerHTML = '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
+      if (stars) stars.style.display = '';
+    }
+  }
   function loadOnlineHoro(d) {
     var el = document.getElementById('horoOnline');
     if (!el) return;
-    var z = zodiacByKey(d && false ? '' : S.zodiac);
+    var z = zodiacByKey(S.zodiac);
     var cached = horoCacheGet(z[0], d);
-    if (cached && cached.text) { el.innerHTML = '<b>' + horoLabel(cached.src) + '</b><br>' + esc(cached.text).replace(/\n/g, '<br>'); return; }
+    if (cached && cached.text) { renderHoroResult(cached); return; }
     if (!isSameDay(d, new Date())) { el.innerHTML = '<span class="tiny">線上今日運勢只提供「今天」，其他日期顯示下方離線版。</span>'; return; }
     el.innerHTML = '<span class="tiny">正在取得 click108 今日運勢…</span>';
-    function show(res) {
-      var e2 = document.getElementById('horoOnline'); if (!e2) return;
-      if (res && res.text) e2.innerHTML = '<b>' + horoLabel(res.src) + '</b><br>' + esc(res.text).replace(/\n/g, '<br>');
-      else e2.innerHTML = '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
-    }
     tryChain([
       function () { return fetchHoroJina(z[0], d); },
       function () { return fetchHoroZh(z[0], d); },
       function () { return fetchHoroEn(z[0], d); }
-    ]).then(show).catch(function () { show(null); });
+    ]).then(renderHoroResult).catch(function () { renderHoroResult(null); });
   }
 
   // ---------- 御籤（日本神社風）----------
@@ -1155,7 +1189,7 @@
       : '';
     var horo = '<div class="card"><div class="ct">' + z[2] + ' ' + z[1] + ' · 今日運勢</div>' +
       online +
-      '<div class="horo-stars"><div class="tiny" style="margin-bottom:2px">今日指數</div>' +
+      '<div class="horo-stars" id="horoStars"><div class="tiny" style="margin-bottom:2px">今日指數</div>' +
       hrow('整體', h.overall) + hrow('愛情', h.love) + hrow('財運', h.wealth) +
       '<p class="tiny" style="font-size:12px;color:var(--text3);line-height:1.7;margin-top:6px">' + esc(h.text) + ' 幸運色：' + esc(h.color) + '。</p></div>' +
       '<p class="tiny">＊星級為娛樂指數；' + (S.onlineHoro ? '上方今日運勢優先取自 click108（中文），取不到才用英文/離線' : '目前為離線版') + '，非專業占星</p></div>';
