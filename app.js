@@ -593,32 +593,94 @@
   }
   function starStr(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
 
-  // ---------- 抽籤占卜 ----------
-  var OMIKUJI = [
-    { key: 'daji', name: '大吉', emoji: '🎉', cls: 'om-daji', weight: 2,
-      msgs: ['你今天開掛了！', '鴻運當頭，做什麼都順！', '天選之人就是你！'] },
-    { key: 'zhongji', name: '中吉', emoji: '😄', cls: 'om-zhongji', weight: 3,
-      msgs: ['好運連連～', '諸事順遂，心想事成。', '小確幸會不斷出現。'] },
-    { key: 'xiaoji', name: '小吉', emoji: '🙂', cls: 'om-xiaoji', weight: 3,
-      msgs: ['一切順心如意。', '穩穩的幸福，踏實過好今天。', '小有收穫，值得開心。'] },
-    { key: 'xiong', name: '凶', emoji: '😬', cls: 'om-xiong', weight: 2,
-      msgs: ['萬事小心。', '今天低調點，別強出頭。', '深呼吸，壞事過了就好。'] }
+  // ---------- 線上今日運勢 ----------
+  var ZOD_EN = {
+    aries: 'Aries', taurus: 'Taurus', gemini: 'Gemini', cancer: 'Cancer',
+    leo: 'Leo', virgo: 'Virgo', libra: 'Libra', scorpio: 'Scorpio',
+    sagittarius: 'Sagittarius', capricorn: 'Capricorn', aquarius: 'Aquarius', pisces: 'Pisces'
+  };
+  function isSameDay(a, b) { return keyOf(a) === keyOf(b); }
+  function horoCacheGet(zkey, d) {
+    try { var c = JSON.parse(localStorage.getItem('gh_horo') || '{}'); return c[zkey + '|' + keyOf(d)]; } catch (e) { return null; }
+  }
+  function horoCacheSet(zkey, d, text) {
+    try {
+      var c = JSON.parse(localStorage.getItem('gh_horo') || '{}');
+      // 只保留最近 30 筆，避免無限增長
+      var keys = Object.keys(c); if (keys.length > 30) { keys.slice(0, keys.length - 30).forEach(function (k) { delete c[k]; }); }
+      c[zkey + '|' + keyOf(d)] = { text: text, ts: Date.now() };
+      localStorage.setItem('gh_horo', JSON.stringify(c));
+    } catch (e) {}
+  }
+  function fetchHoro(zkey, d) {
+    var en = ZOD_EN[zkey] || 'Scorpio';
+    var url = 'https://horoscope-app-api.vercel.app/api/v1/get-horoscope/daily?sign=' + en + '&day=TODAY';
+    return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+      var t = j && j.data && j.data.horoscope_data;
+      if (t) { horoCacheSet(zkey, d, t); return t; }
+      return null;
+    });
+  }
+  // 非同步填入 #horoOnline（render 後呼叫）
+  function loadOnlineHoro(d) {
+    var el = document.getElementById('horoOnline');
+    if (!el) return;
+    var z = zodiacByKey(S.zodiac);
+    var cached = horoCacheGet(z[0], d);
+    if (cached && cached.text) { el.innerHTML = '<b>今日運勢（線上）</b><br>' + esc(cached.text); return; }
+    if (!isSameDay(d, new Date())) { el.innerHTML = '<span class="tiny">線上今日運勢只提供「今天」，其他日期顯示下方離線版。</span>'; return; }
+    el.innerHTML = '<span class="tiny">正在取得線上今日運勢…</span>';
+    fetchHoro(z[0], d).then(function (t) {
+      var e2 = document.getElementById('horoOnline'); if (!e2) return;
+      e2.innerHTML = t ? ('<b>今日運勢（線上）</b><br>' + esc(t)) : '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
+    }).catch(function () {
+      var e2 = document.getElementById('horoOnline'); if (e2) e2.innerHTML = '<span class="tiny">線上運勢暫時取不到，顯示下方離線版。</span>';
+    });
+  }
+
+  // ---------- 御籤（日本神社風）----------
+  // 運勢等級（仿日本神社：大吉→大凶）
+  var OM_LEVELS = [
+    { name: '大吉', emoji: '🌸', cls: 'om-daji', weight: 2, msgs: ['你今天開掛了！', '鴻運當頭，心想事成。', '諸事大吉，福星高照。'] },
+    { name: '中吉', emoji: '🍃', cls: 'om-zhongji', weight: 3, msgs: ['好運連連～', '穩中帶旺，諸事順遂。', '貴人相助，前景可期。'] },
+    { name: '小吉', emoji: '🌿', cls: 'om-xiaoji', weight: 3, msgs: ['一切順心如意。', '小有收穫，踏實是福。', '平穩中見溫暖。'] },
+    { name: '吉', emoji: '🪷', cls: 'om-ji', weight: 3, msgs: ['守得雲開見月明。', '腳踏實地，終有好運。', '靜待花開，自有回甘。'] },
+    { name: '末吉', emoji: '🍂', cls: 'om-moji', weight: 2, msgs: ['先苦後甘，別急。', '耐心等待，好運在後頭。', '低潮將過，守得雲開。'] },
+    { name: '凶', emoji: '🌫️', cls: 'om-xiong', weight: 2, msgs: ['萬事小心。', '今天低調點，別強出頭。', '深呼吸，壞事過了就好。'] }
   ];
-  function pickOmikuji(seed) {
+  var OM_POEMS = [
+    '風起雲開時，守得雲開見月明。',
+    '靜水流深處，急事緩行方得福。',
+    '山重水複疑無路，柳暗花明又一村。',
+    '潮落又潮生，耐心等待好時辰。',
+    '心誠則靈驗，所求之事終可成。',
+    '花開堪折直須折，把握當下莫遲疑。'
+  ];
+  // 各項運勢用語（願望/戀愛/工作/財運/健康/學業/旅行）
+  var OM_CATS = [
+    { label: '願望', opts: ['可成，宜耐心', '心誠則達成', '待時機自成'] },
+    { label: '戀愛', opts: ['良緣將至', '以真心相待', '宜主動一點'] },
+    { label: '工作', opts: ['穩中有進', '貴人相助', '戒驕戒躁'] },
+    { label: '財運', opts: ['偏財可期', '守成為上', '不宜大額出手'] },
+    { label: '健康', opts: ['精神飽滿', '留意休息', '多走動為宜'] },
+    { label: '學業', opts: ['專注則成', '溫故而知新', '戒浮躁'] },
+    { label: '旅行', opts: ['順遂平安', '留意天候', '宜近不宜遠'] }
+  ];
+  function pickLevel(seed) {
     var total = 0, i;
-    for (i = 0; i < OMIKUJI.length; i++) total += OMIKUJI[i].weight;
+    for (i = 0; i < OM_LEVELS.length; i++) total += OM_LEVELS[i].weight;
     var r = seed % total, acc = 0;
-    for (i = 0; i < OMIKUJI.length; i++) { acc += OMIKUJI[i].weight; if (r < acc) return i; }
+    for (i = 0; i < OM_LEVELS.length; i++) { acc += OM_LEVELS[i].weight; if (r < acc) return i; }
     return 0;
   }
-  // 當日預設籤（同日同支）；可重抽存於 localStorage
+  // 當日預設籤（同日同支）；抽過/重抽存 localStorage
   function omikujiForDay(d) {
     var k = keyOf(d);
     var saved;
     try { saved = JSON.parse(localStorage.getItem('gh_omikuji') || '{}'); } catch (e) { saved = {}; }
     if (saved[k]) return saved[k];
     var seed = hash('om-' + k);
-    return { lvl: pickOmikuji(seed), mi: seed % 3, drawn: false };
+    return { lvl: pickLevel(seed), seed: seed, drawn: false };
   }
   function saveOmikuji(d, rec) {
     var saved;
@@ -836,7 +898,7 @@
   }
 
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#1b1822', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [] };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#1b1822', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -989,10 +1051,15 @@
         '</div>';
     }
 
+    var online = S.onlineHoro
+      ? '<div id="horoOnline" class="horo-online"></div>'
+      : '';
     var horo = '<div class="card"><div class="ct">' + z[2] + ' ' + z[1] + ' · 今日運勢</div>' +
+      online +
+      '<div class="horo-stars"><div class="tiny" style="margin-bottom:2px">今日指數</div>' +
       hrow('整體', h.overall) + hrow('愛情', h.love) + hrow('財運', h.wealth) +
-      '<p class="tiny" style="font-size:12px;color:#7a6f86;line-height:1.7;margin-top:6px">' + esc(h.text) + ' 幸運色：' + esc(h.color) + '。</p>' +
-      '<p class="tiny">＊離線娛樂用，非專業占星</p></div>';
+      '<p class="tiny" style="font-size:12px;color:var(--text3);line-height:1.7;margin-top:6px">' + esc(h.text) + ' 幸運色：' + esc(h.color) + '。</p></div>' +
+      '<p class="tiny">＊星級為娛樂指數；' + (S.onlineHoro ? '上方今日運勢取自線上來源（英文）' : '目前為離線版') + '，非專業占星</p></div>';
 
     var back = '<button class="linkbtn" data-act="back">← 回到月檢視</button>';
     return fun + dhead + eventsCard(d) + yiji + horo + omikujiCard(d) + back;
@@ -1000,21 +1067,31 @@
 
   function omikujiCard(d) {
     var rec = omikujiForDay(d);
-    var o = OMIKUJI[rec.lvl];
+    var o = OM_LEVELS[rec.lvl];
+    var seed = rec.seed || hash('om-' + keyOf(d));
     var inner;
     if (rec.drawn) {
-      inner = '<div class="om-result ' + o.cls + '">' +
-        '<div class="om-stick"><span class="om-stick-lvl">' + o.name + '</span></div>' +
-        '<div class="om-big">' + o.emoji + ' ' + o.name + '</div>' +
-        '<div class="om-msg">' + esc(o.msgs[rec.mi]) + '</div>' +
-        '<button class="om-redraw" data-act="om-redraw">🔄 再抽一次</button></div>';
+      var poem = OM_POEMS[seed % OM_POEMS.length];
+      var msg = o.msgs[(seed >> 2) % o.msgs.length];
+      var rows = OM_CATS.map(function (c, i) {
+        var opt = c.opts[(seed >> (i + 3)) % c.opts.length];
+        return '<div class="om-crow"><span class="om-clabel">' + c.label + '</span><span class="om-cval">' + esc(opt) + '</span></div>';
+      }).join('');
+      inner = '<div class="om-slip ' + o.cls + '">' +
+        '<div class="om-slip-head">おみくじ · 今日御籤</div>' +
+        '<div class="om-lvl">' + o.emoji + '<span class="om-lvl-txt">' + o.name + '</span></div>' +
+        '<div class="om-poem">「' + esc(poem) + '」</div>' +
+        '<div class="om-msg">' + esc(msg) + '</div>' +
+        '<div class="om-cats">' + rows + '</div>' +
+        '</div>' +
+        '<div class="om-redraw-wrap"><button class="om-redraw" data-act="om-redraw">🔄 再抽一次</button></div>';
     } else {
       inner = '<div class="om-tube-wrap"><button class="om-tube" data-act="om-draw" aria-label="搖籤筒">' +
         '<div class="om-sticks"><i></i><i></i><i></i><i></i><i></i></div>' +
-        '<div class="om-cup">籤</div></button>' +
-        '<div class="om-hint">點籤筒，抽今日運勢籤 🎋</div></div>';
+        '<div class="om-cup">みくじ</div></button>' +
+        '<div class="om-hint">搖一搖籤筒，抽今日御籤 🎋</div></div>';
     }
-    return '<div class="card"><div class="ct">🎋 今日抽籤占卜</div>' + inner + '</div>';
+    return '<div class="card"><div class="ct">🎋 今日抽籤占卜（御籤）</div>' + inner + '</div>';
   }
 
   var EV_ORDER = { schedule: 0, task: 1, remind: 2 };
@@ -1173,6 +1250,8 @@
       (isCustomQuote ? '<button class="minibtn del" id="qsDelete">刪除</button>' : '') + '</div>' +
       '<span class="tiny">上傳 .txt（一行一句）即可新增一種語錄，每日隨機出現</span></div>' +
       '<div class="set-row"><span>我的星座</span><select id="setZodiac">' + opts + '</select></div>' +
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:4px"><div style="display:flex;justify-content:space-between;align-items:center;width:100%"><span>線上今日運勢</span><button class="sw' + (S.onlineHoro ? '' : ' off') + '" id="setOnlineHoro"></button></div>' +
+      '<span class="tiny">開啟＝抓線上今日運勢（英文來源，取不到時自動用離線版）；關閉＝純離線版</span></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
       '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.3</p>';
@@ -1209,7 +1288,7 @@
     document.querySelectorAll('.cell[data-day]').forEach(function (c) {
       c.onclick = function () { selected = new Date(cursor.getFullYear(), cursor.getMonth(), +c.dataset.day); funIndex = -1; calView = 'day'; render(); };
     });
-    if (tab === 'cal' && calView === 'day') { var dv = document.getElementById('dayview'); if (dv) attachDaySwipe(dv); loadDayMascot(selected); }
+    if (tab === 'cal' && calView === 'day') { var dv = document.getElementById('dayview'); if (dv) attachDaySwipe(dv); loadDayMascot(selected); if (S.onlineHoro) loadOnlineHoro(selected); }
     document.querySelectorAll('.ymini[data-month]').forEach(function (c) {
       c.onclick = function () { cursor = new Date(cursor.getFullYear(), +c.dataset.month, 1); calView = 'month'; render(); };
     });
@@ -1226,8 +1305,8 @@
           setTimeout(function () { saveOmikuji(selected, recD); render(); }, 650);
         }
         else if (a === 'om-redraw') {
-          var seedR = (Date.now() * 2654435761) & 0x7fffffff;
-          saveOmikuji(selected, { lvl: pickOmikuji(seedR), mi: seedR % 3, drawn: true });
+          var seedR = (hash('om-r' + Date.now() + '-' + Math.random())) & 0x7fffffff;
+          saveOmikuji(selected, { lvl: pickLevel(seedR), seed: seedR, drawn: true });
           render();
         }
       };
@@ -1309,6 +1388,8 @@
     });
     var yj = document.getElementById('setYiji');
     if (yj) yj.onclick = function () { S.showYiji = !S.showYiji; saveSettings(); yj.classList.toggle('off', !S.showYiji); };
+    var oh = document.getElementById('setOnlineHoro');
+    if (oh) oh.onclick = function () { S.onlineHoro = !S.onlineHoro; saveSettings(); oh.classList.toggle('off', !S.onlineHoro); };
     var si = document.getElementById('fbSignIn');
     if (si) si.onclick = signIn;
     var so = document.getElementById('fbSignOut');
@@ -1585,7 +1666,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
