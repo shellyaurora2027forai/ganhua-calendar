@@ -593,6 +593,40 @@
   }
   function starStr(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
 
+  // ---------- 抽籤占卜 ----------
+  var OMIKUJI = [
+    { key: 'daji', name: '大吉', emoji: '🎉', cls: 'om-daji', weight: 2,
+      msgs: ['你今天開掛了！', '鴻運當頭，做什麼都順！', '天選之人就是你！'] },
+    { key: 'zhongji', name: '中吉', emoji: '😄', cls: 'om-zhongji', weight: 3,
+      msgs: ['好運連連～', '諸事順遂，心想事成。', '小確幸會不斷出現。'] },
+    { key: 'xiaoji', name: '小吉', emoji: '🙂', cls: 'om-xiaoji', weight: 3,
+      msgs: ['一切順心如意。', '穩穩的幸福，踏實過好今天。', '小有收穫，值得開心。'] },
+    { key: 'xiong', name: '凶', emoji: '😬', cls: 'om-xiong', weight: 2,
+      msgs: ['萬事小心。', '今天低調點，別強出頭。', '深呼吸，壞事過了就好。'] }
+  ];
+  function pickOmikuji(seed) {
+    var total = 0, i;
+    for (i = 0; i < OMIKUJI.length; i++) total += OMIKUJI[i].weight;
+    var r = seed % total, acc = 0;
+    for (i = 0; i < OMIKUJI.length; i++) { acc += OMIKUJI[i].weight; if (r < acc) return i; }
+    return 0;
+  }
+  // 當日預設籤（同日同支）；可重抽存於 localStorage
+  function omikujiForDay(d) {
+    var k = keyOf(d);
+    var saved;
+    try { saved = JSON.parse(localStorage.getItem('gh_omikuji') || '{}'); } catch (e) { saved = {}; }
+    if (saved[k]) return saved[k];
+    var seed = hash('om-' + k);
+    return { lvl: pickOmikuji(seed), mi: seed % 3, drawn: false };
+  }
+  function saveOmikuji(d, rec) {
+    var saved;
+    try { saved = JSON.parse(localStorage.getItem('gh_omikuji') || '{}'); } catch (e) { saved = {}; }
+    saved[keyOf(d)] = rec;
+    try { localStorage.setItem('gh_omikuji', JSON.stringify(saved)); } catch (e) {}
+  }
+
   // ---------- 簡體 → 繁體（農民曆用字）----------
   var _SIMP = "习产亲仓会养动医发启坏墙学宁帐开归无机桥殓涂渔猎盖种竖筑纳经绘络网艺蚁补订讼词诸谢财货车进针钻门问饰馀马丧佣坟扫挂斋断寿庙厕结节国庆劳妇儿树军东龙鸡猪岁";
   var _TRAD = "習產親倉會養動醫發啟壞牆學寧帳開歸無機橋殮塗漁獵蓋種豎築納經繪絡網藝蟻補訂訟詞諸謝財貨車進針鑽門問飾餘馬喪傭墳掃掛齋斷壽廟廁結節國慶勞婦兒樹軍東龍雞豬歲";
@@ -961,7 +995,26 @@
       '<p class="tiny">＊離線娛樂用，非專業占星</p></div>';
 
     var back = '<button class="linkbtn" data-act="back">← 回到月檢視</button>';
-    return fun + dhead + eventsCard(d) + yiji + horo + back;
+    return fun + dhead + eventsCard(d) + yiji + horo + omikujiCard(d) + back;
+  }
+
+  function omikujiCard(d) {
+    var rec = omikujiForDay(d);
+    var o = OMIKUJI[rec.lvl];
+    var inner;
+    if (rec.drawn) {
+      inner = '<div class="om-result ' + o.cls + '">' +
+        '<div class="om-stick"><span class="om-stick-lvl">' + o.name + '</span></div>' +
+        '<div class="om-big">' + o.emoji + ' ' + o.name + '</div>' +
+        '<div class="om-msg">' + esc(o.msgs[rec.mi]) + '</div>' +
+        '<button class="om-redraw" data-act="om-redraw">🔄 再抽一次</button></div>';
+    } else {
+      inner = '<div class="om-tube-wrap"><button class="om-tube" data-act="om-draw" aria-label="搖籤筒">' +
+        '<div class="om-sticks"><i></i><i></i><i></i><i></i><i></i></div>' +
+        '<div class="om-cup">籤</div></button>' +
+        '<div class="om-hint">點籤筒，抽今日運勢籤 🎋</div></div>';
+    }
+    return '<div class="card"><div class="ct">🎋 今日抽籤占卜</div>' + inner + '</div>';
   }
 
   var EV_ORDER = { schedule: 0, task: 1, remind: 2 };
@@ -1167,6 +1220,16 @@
         else if (a === 'share') shareQuote();
         else if (a === 'back') { calView = 'month'; render(); }
         else if (a === 'add') openEditor(null);
+        else if (a === 'om-draw') {
+          var tube = b.closest('.om-tube'); if (tube) tube.classList.add('shake');
+          var recD = omikujiForDay(selected); recD.drawn = true;
+          setTimeout(function () { saveOmikuji(selected, recD); render(); }, 650);
+        }
+        else if (a === 'om-redraw') {
+          var seedR = (Date.now() * 2654435761) & 0x7fffffff;
+          saveOmikuji(selected, { lvl: pickOmikuji(seedR), mi: seedR % 3, drawn: true });
+          render();
+        }
       };
     });
     bindNoteItems();

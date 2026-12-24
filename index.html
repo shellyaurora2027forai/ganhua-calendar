@@ -87,6 +87,44 @@
   .funcard svg{display:block;margin:0 auto}
   .mascot-img{display:block;margin:0 auto;max-width:150px;max-height:120px;
     width:auto;height:auto;object-fit:contain;border-radius:16px}
+  /* 抽籤占卜 */
+  .om-tube-wrap{text-align:center;padding:6px 0 2px}
+  .om-tube{position:relative;width:86px;height:104px;margin:0 auto;border:none;background:none;cursor:pointer;display:block}
+  .om-tube .om-cup{position:absolute;left:0;bottom:0;width:86px;height:64px;
+    background:linear-gradient(#e8a04a,#c9772b);border-radius:10px 10px 14px 14px;
+    box-shadow:inset 0 4px 0 rgba(255,255,255,.25),inset 0 -6px 10px rgba(0,0,0,.18);
+    color:#fff;font-weight:800;font-size:24px;display:flex;align-items:flex-end;justify-content:center;
+    padding-bottom:12px;letter-spacing:2px}
+  .om-tube .om-sticks{position:absolute;left:50%;top:0;transform:translateX(-50%);
+    width:70px;height:52px;z-index:2}
+  .om-tube .om-sticks i{position:absolute;bottom:0;width:6px;border-radius:3px 3px 0 0;
+    background:linear-gradient(#f6e3c4,#e7c998);box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+  .om-tube .om-sticks i:nth-child(1){left:8px;height:40px;transform:rotate(-9deg)}
+  .om-tube .om-sticks i:nth-child(2){left:22px;height:50px;transform:rotate(-4deg)}
+  .om-tube .om-sticks i:nth-child(3){left:33px;height:52px}
+  .om-tube .om-sticks i:nth-child(4){left:44px;height:48px;transform:rotate(5deg)}
+  .om-tube .om-sticks i:nth-child(5){left:56px;height:38px;transform:rotate(10deg)}
+  .om-tube:active{transform:scale(.97)}
+  .om-tube.shake{animation:omshake .6s ease}
+  @keyframes omshake{0%,100%{transform:rotate(0)}15%{transform:rotate(-8deg)}
+    30%{transform:rotate(7deg)}45%{transform:rotate(-6deg)}60%{transform:rotate(5deg)}
+    75%{transform:rotate(-3deg)}90%{transform:rotate(2deg)}}
+  .om-hint{margin-top:10px;font-size:13px;color:var(--text3)}
+  .om-result{text-align:center;padding:6px 0 4px;animation:omdrop .45s cubic-bezier(.2,.9,.3,1.3)}
+  @keyframes omdrop{0%{opacity:0;transform:translateY(-16px)}100%{opacity:1;transform:translateY(0)}}
+  .om-stick{width:46px;height:120px;margin:0 auto 10px;border-radius:6px 6px 10px 10px;
+    background:linear-gradient(#f6e3c4,#e7c998);box-shadow:0 3px 8px rgba(0,0,0,.15);
+    display:flex;align-items:flex-start;justify-content:center;padding-top:12px}
+  .om-stick-lvl{writing-mode:vertical-rl;font-weight:800;font-size:22px;letter-spacing:3px}
+  .om-big{font-size:26px;font-weight:800;margin:4px 0 2px}
+  .om-msg{font-size:16px;margin-bottom:12px;color:var(--text2)}
+  .om-daji .om-stick-lvl,.om-daji .om-big{color:#d4342c}
+  .om-zhongji .om-stick-lvl,.om-zhongji .om-big{color:#e07a1a}
+  .om-xiaoji .om-stick-lvl,.om-xiaoji .om-big{color:#2e9e5b}
+  .om-xiong .om-stick-lvl,.om-xiong .om-big{color:#6b6470}
+  .om-redraw{border:1.5px solid var(--line);background:var(--card);color:var(--text2);
+    border-radius:999px;padding:8px 18px;font-size:14px;cursor:pointer}
+  .om-redraw:active{transform:translateY(1px)}
   .funbtns{display:flex;gap:8px;justify-content:center;margin-top:12px}
   .funbtns button{border:none;border-radius:999px;padding:8px 16px;font-size:12px;font-weight:700}
   .b-more{background:var(--pink);color:#fff}
