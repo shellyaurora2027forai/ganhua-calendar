@@ -25,6 +25,55 @@
     "別人靠努力，我靠運氣，可惜我沒運氣。",
     "星期一的我，連 WiFi 都連不上心情。"
   ];
+  // 立志篇
+  var INSPIRE = [
+    "今天的努力，是為了讓未來的自己說聲謝謝。",
+    "你不需要很厲害才能開始，但要先開始才會變厲害。",
+    "跌倒不可恥，躺著不起來才可惜。",
+    "把每一個平凡的日子，過成不後悔的樣子。",
+    "方向對了，就不怕路遠。",
+    "與其羨慕別人，不如成為那個被羨慕的人。",
+    "你現在的堅持，叫作將來的底氣。",
+    "慢慢來，比較快；穩穩走，才走得遠。",
+    "沒有白走的路，每一步都算數。",
+    "先把自己照顧好，才有力氣照顧夢想。",
+    "改變，從下定決心的那一刻就開始了。",
+    "別為小事抓狂，也別把夢想看小。",
+    "每天進步一點點，一年後就是全新的你。",
+    "最難的不是堅持，而是開始；你已經做到了。",
+    "把壓力當動力，把挫折當養分。",
+    "你值得擁有你努力爭取的一切。",
+    "種一棵樹最好的時間是十年前，其次是現在。",
+    "情緒會過去，問題會解決，你會更強大。",
+    "今天也要好好吃飯、好好睡覺、好好愛自己。",
+    "星光不問趕路人，時間不負有心人。"
+  ];
+  // 聖經篇（和合本，公共領域）
+  var BIBLE = [
+    "你要專心仰賴耶和華，不可倚靠自己的聰明。（箴言 3:5）",
+    "我靠著那加給我力量的，凡事都能做。（腓立比書 4:13）",
+    "應當一無掛慮，只要凡事藉著禱告，將你們所要的告訴神。（腓立比書 4:6）",
+    "耶和華是我的牧者，我必不致缺乏。（詩篇 23:1）",
+    "凡勞苦擔重擔的人，可以到我這裡來，我就使你們得安息。（馬太福音 11:28）",
+    "你的話是我腳前的燈，是我路上的光。（詩篇 119:105）",
+    "不要害怕，因為我與你同在。（以賽亞書 41:10）",
+    "愛是恆久忍耐，又有恩慈。（哥林多前書 13:4）",
+    "萬事都互相效力，叫愛神的人得益處。（羅馬書 8:28）",
+    "喜樂的心乃是良藥。（箴言 17:22）",
+    "你們要先求祂的國和祂的義，這些東西都要加給你們了。（馬太福音 6:33）",
+    "流淚撒種的，必歡呼收割。（詩篇 126:5）",
+    "神愛世人，甚至將祂的獨生子賜給他們。（約翰福音 3:16）",
+    "你一生的日子怎樣，你的力量也必怎樣。（申命記 33:25）",
+    "所以，不要為明天憂慮。（馬太福音 6:34）",
+    "在神凡事都能。（馬太福音 19:26）",
+    "耶和華必在你前面行，祂必與你同在。（申命記 31:8）",
+    "一句話說得合宜，就如金蘋果在銀網子裡。（箴言 25:11）",
+    "要常常喜樂，不住地禱告，凡事謝恩。（帖撒羅尼迦前書 5:16-18）",
+    "我留下平安給你們，我將我的平安賜給你們。（約翰福音 14:27）"
+  ];
+  var QUOTE_SETS = { ganhua: QUOTES, inspire: INSPIRE, bible: BIBLE };
+  var QUOTE_SET_LABELS = { ganhua: '幹話篇', inspire: '立志篇', bible: '聖經篇' };
+  function currentQuotes() { return QUOTE_SETS[S.quoteSet] || QUOTES; }
 
   // ---------- 星座 ----------
   var ZODIACS = [
@@ -117,26 +166,68 @@
   }
 
   // ---------- 狗狗吉祥物 ----------
-  var DOG = '<svg width="116" height="110" viewBox="0 0 126 120">' +
-    '<ellipse cx="63" cy="111" rx="34" ry="5" fill="#00000010"/>' +
-    '<text x="86" y="24" font-family="system-ui" font-size="19" font-weight="700" fill="#b0a2e6">?</text>' +
-    '<text x="99" y="17" font-family="system-ui" font-size="13" font-weight="700" fill="#c7bdf0">?</text>' +
-    '<text x="108" y="26" font-family="system-ui" font-size="11" font-weight="700" fill="#d6cff4">?</text>' +
-    '<path d="M31 52 Q17 35 29 23 Q45 33 43 56 Z" fill="#efeaf2" stroke="#ded6e4" stroke-width="2"/>' +
-    '<path d="M95 52 Q109 35 97 23 Q81 33 83 56 Z" fill="#efeaf2" stroke="#ded6e4" stroke-width="2"/>' +
-    '<ellipse cx="63" cy="65" rx="42" ry="39" fill="#fff" stroke="#e7ddea" stroke-width="2.5"/>' +
-    '<path d="M59 45 Q41 45 39 63 Q39 77 53 77 Q61 67 61 49 Z" fill="#3a3340"/>' +
-    '<path d="M67 45 Q85 45 87 63 Q87 77 73 77 Q65 67 65 49 Z" fill="#3a3340"/>' +
-    '<ellipse cx="51" cy="61" rx="6" ry="7.5" fill="#fff"/><ellipse cx="75" cy="61" rx="6" ry="7.5" fill="#fff"/>' +
+  // ---------- 狗狗吉祥物（同一隻，每天不同表情）----------
+  var _SHADOW = '<ellipse cx="63" cy="111" rx="34" ry="5" fill="#00000010"/>';
+  var _EARS = '<path d="M31 52 Q17 35 29 23 Q45 33 43 56 Z" fill="#efeaf2" stroke="#ded6e4" stroke-width="2"/>' +
+    '<path d="M95 52 Q109 35 97 23 Q81 33 83 56 Z" fill="#efeaf2" stroke="#ded6e4" stroke-width="2"/>';
+  var _HEAD = '<ellipse cx="63" cy="65" rx="42" ry="39" fill="#fff" stroke="#e7ddea" stroke-width="2.5"/>';
+  var _PATCH = '<path d="M59 45 Q41 45 39 63 Q39 77 53 77 Q61 67 61 49 Z" fill="#3a3340"/>' +
+    '<path d="M67 45 Q85 45 87 63 Q87 77 73 77 Q65 67 65 49 Z" fill="#3a3340"/>';
+  var _NOSE = '<ellipse cx="63" cy="80" rx="8" ry="6" fill="#2e2730"/>';
+  var _EYES = '<ellipse cx="51" cy="61" rx="6" ry="7.5" fill="#fff"/><ellipse cx="75" cy="61" rx="6" ry="7.5" fill="#fff"/>' +
     '<circle cx="51" cy="63" r="3" fill="#1d1726"/><circle cx="75" cy="63" r="3" fill="#1d1726"/>' +
-    '<circle cx="52" cy="61.5" r="1" fill="#fff"/><circle cx="76" cy="61.5" r="1" fill="#fff"/>' +
-    '<ellipse cx="63" cy="81" rx="8" ry="6" fill="#2e2730"/>' +
-    '<path d="M63 87 v6" stroke="#2e2730" stroke-width="2" stroke-linecap="round"/>' +
-    '<path d="M63 93 q-6 4 -11 1 M63 93 q6 4 11 1" stroke="#2e2730" stroke-width="2" fill="none" stroke-linecap="round"/>' +
-    '</svg>';
+    '<circle cx="52" cy="61.5" r="1" fill="#fff"/><circle cx="76" cy="61.5" r="1" fill="#fff"/>';
+  var _CHEEKS = '<circle cx="37" cy="74" r="5" fill="#ffc2d4" opacity=".7"/><circle cx="89" cy="74" r="5" fill="#ffc2d4" opacity=".7"/>';
+  // 各種表情（眼睛/嘴巴/配件）
+  var DOG_EXPR = [
+    // 0 疑惑 ???
+    _PATCH + _EYES + _NOSE +
+      '<path d="M63 86 v5" stroke="#2e2730" stroke-width="2" stroke-linecap="round"/>' +
+      '<path d="M63 91 q-6 4 -11 1 M63 91 q6 4 11 1" stroke="#2e2730" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+      '<text x="86" y="24" font-family="system-ui" font-size="19" font-weight="700" fill="#b0a2e6">?</text>' +
+      '<text x="99" y="17" font-family="system-ui" font-size="13" font-weight="700" fill="#c7bdf0">?</text>' +
+      '<text x="108" y="26" font-family="system-ui" font-size="11" font-weight="700" fill="#d6cff4">?</text>',
+    // 1 開心大笑
+    _PATCH + '<path d="M44 63 q7 -9 14 0" stroke="#1d1726" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<path d="M68 63 q7 -9 14 0" stroke="#1d1726" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      _NOSE + '<path d="M50 85 Q63 98 76 85" stroke="#2e2730" stroke-width="2.5" fill="none" stroke-linecap="round"/>' + _CHEEKS,
+    // 2 眨眼吐舌
+    _PATCH + '<ellipse cx="51" cy="61" rx="6" ry="7.5" fill="#fff"/><circle cx="51" cy="63" r="3" fill="#1d1726"/><circle cx="52" cy="61.5" r="1" fill="#fff"/>' +
+      '<path d="M68 62 q7 -6 14 0" stroke="#1d1726" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      _NOSE + '<path d="M57 85 h12 v3 a6 6 0 0 1 -12 0 Z" fill="#e86a84"/>' + _CHEEKS,
+    // 3 想睡 Zzz
+    _PATCH + '<path d="M44 61 q7 6 14 0" stroke="#1d1726" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      '<path d="M68 61 q7 6 14 0" stroke="#1d1726" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+      _NOSE + '<path d="M58 88 q5 3 10 0" stroke="#2e2730" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+      '<text x="90" y="30" font-family="system-ui" font-size="15" font-weight="700" fill="#b9aee8">z</text>' +
+      '<text x="99" y="22" font-family="system-ui" font-size="11" font-weight="700" fill="#ccc3ef">z</text>',
+    // 4 墨鏡酷
+    '<rect x="41" y="55" width="18" height="12" rx="5" fill="#2b2533"/><rect x="67" y="55" width="18" height="12" rx="5" fill="#2b2533"/>' +
+      '<path d="M59 59 h8" stroke="#2b2533" stroke-width="3"/><path d="M45 58 l5 0" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".6"/>' +
+      _NOSE + '<path d="M52 87 q9 6 18 1" stroke="#2e2730" stroke-width="2.5" fill="none" stroke-linecap="round"/>',
+    // 5 愛心眼
+    _PATCH + '<path d="M51 57 c-2 -3 -7 -2 -7 2 c0 3 7 8 7 8 c0 0 7 -5 7 -8 c0 -4 -5 -5 -7 -2 Z" fill="#ff5d8f"/>' +
+      '<path d="M75 57 c-2 -3 -7 -2 -7 2 c0 3 7 8 7 8 c0 0 7 -5 7 -8 c0 -4 -5 -5 -7 -2 Z" fill="#ff5d8f"/>' +
+      _NOSE + '<path d="M50 85 Q63 97 76 85" stroke="#2e2730" stroke-width="2.5" fill="none" stroke-linecap="round"/>' + _CHEEKS,
+    // 6 驚訝
+    _PATCH + '<circle cx="51" cy="61" r="8" fill="#fff"/><circle cx="75" cy="61" r="8" fill="#fff"/>' +
+      '<circle cx="51" cy="62" r="4.5" fill="#1d1726"/><circle cx="75" cy="62" r="4.5" fill="#1d1726"/>' +
+      '<circle cx="52.5" cy="60" r="1.4" fill="#fff"/><circle cx="76.5" cy="60" r="1.4" fill="#fff"/>' +
+      _NOSE + '<ellipse cx="63" cy="91" rx="5" ry="6" fill="#7a3b4a"/>' +
+      '<text x="95" y="26" font-family="system-ui" font-size="18" font-weight="800" fill="#f3a63b">!</text>',
+    // 7 星星眼
+    _PATCH + '<path d="M51 53 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 Z" fill="#ffd23f"/>' +
+      '<path d="M75 53 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 Z" fill="#ffd23f"/>' +
+      _NOSE + '<path d="M49 84 Q63 99 77 84" stroke="#2e2730" stroke-width="2.5" fill="none" stroke-linecap="round"/>' + _CHEEKS
+  ];
+  function dogFor(d) {
+    var days = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2000, 0, 1)) / 86400000);
+    var i = ((days % DOG_EXPR.length) + DOG_EXPR.length) % DOG_EXPR.length;
+    return '<svg width="116" height="110" viewBox="0 0 126 120">' + _SHADOW + _EARS + _HEAD + DOG_EXPR[i] + '</svg>';
+  }
 
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0 };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', noteBg: '#fff6ef', noteCats: ['工作', '生活', '待辦'] };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -185,11 +276,13 @@
   var funIndex = -1;
   var draftType = 'schedule';
   var noteQuery = '';
+  var noteCatFilter = '__all__';
 
   function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
   function dailyQuote(d) {
     var days = Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2000, 0, 1)) / 86400000);
-    return ((days % QUOTES.length) + QUOTES.length) % QUOTES.length;
+    var len = currentQuotes().length;
+    return ((days % len) + len) % len;
   }
   function dowLabels() { return S.weekStart === 1 ? ['一', '二', '三', '四', '五', '六', '日'] : ['日', '一', '二', '三', '四', '五', '六']; }
   function leadingBlank(first) { var wd = first.getDay(); return S.weekStart === 1 ? (wd === 0 ? 6 : wd - 1) : wd; }
@@ -264,8 +357,8 @@
     var wd = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
     if (funIndex < 0) funIndex = dailyQuote(d);
 
-    var fun = '<div class="funcard"><span class="pin">📌 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 今日幹話</span>' +
-      DOG + '<div class="q">「' + esc(QUOTES[funIndex]) + '」</div>' +
+    var fun = '<div class="funcard"><span class="pin">📌 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 今日' + (QUOTE_SET_LABELS[S.quoteSet] || '幹話篇') + '</span>' +
+      dogFor(d) + '<div class="q">「' + esc(currentQuotes()[funIndex]) + '」</div>' +
       '<div class="funbtns"><button class="b-more" data-act="more">🎲 換一則</button>' +
       '<button class="b-share" data-act="share">分享 ↗</button></div></div>';
 
@@ -351,26 +444,37 @@
   function notesItemsHtml() {
     var q = noteQuery.trim().toLowerCase();
     var arr = NOTES.filter(function (n) { return !n.deleted; }).sort(function (a, b) { return b.updated - a.updated; });
+    if (noteCatFilter !== '__all__') {
+      arr = arr.filter(function (n) { return (n.cat || '') === (noteCatFilter === '__none__' ? '' : noteCatFilter); });
+    }
     if (q) arr = arr.filter(function (n) { return noteText(n).indexOf(q) !== -1; });
     if (!arr.length) {
-      return '<div class="empty">' + (q ? '找不到含「' + esc(noteQuery.trim()) + '」的筆記' : '還沒有筆記，點右上角 ＋ 新增一則') + '</div>';
+      return '<div class="empty">' + (q ? '找不到含「' + esc(noteQuery.trim()) + '」的筆記' : '這個分類還沒有筆記，點右上角 ＋ 新增一則') + '</div>';
     }
     return arr.map(function (n) {
       var tmp = document.createElement('div'); tmp.innerHTML = n.body || '';
       var preview = (tmp.textContent || '').replace(/\s+/g, ' ').trim();
       var title = n.title.trim() || '(無標題)';
       return '<div class="nitem" data-id="' + n.id + '">' +
+        (n.cat ? '<span class="ncat">' + esc(n.cat) + '</span>' : '') +
         '<div class="nt">' + hl(title, q) + '</div>' +
         (preview ? '<div class="np">' + hl(preview, q) + '</div>' : '') +
         '<div class="nd">' + fmtDate(new Date(n.updated)) + '　（左滑可刪除）</div></div>';
     }).join('');
+  }
+  function catBarHtml() {
+    var cats = [['__all__', '全部']].concat((S.noteCats || []).map(function (c) { return [c, c]; }));
+    cats.push(['__none__', '未分類']);
+    return '<div class="catbar">' + cats.map(function (c) {
+      return '<button data-cat="' + esc(c[0]) + '" class="' + (noteCatFilter === c[0] ? 'on' : '') + '">' + esc(c[1]) + '</button>';
+    }).join('') + '</div>';
   }
   function viewNotes() {
     var head = '<div class="appbar notehead"><h1>筆記</h1><button class="addbtn" data-act="add">＋</button></div>';
     var search = '<div class="nsearch"><span class="nsi">🔍</span>' +
       '<input id="noteSearch" placeholder="搜尋筆記關鍵字…" autocomplete="off" value="' + esc(noteQuery) + '">' +
       '<button class="nsx" id="noteSearchClear" title="清除">×</button></div>';
-    return head + search + '<div class="nlist">' + notesItemsHtml() + '</div>';
+    return head + search + catBarHtml() + '<div class="nlist">' + notesItemsHtml() + '</div>';
   }
   function refreshNotesList() {
     var box = document.querySelector('.nlist');
@@ -401,15 +505,28 @@
       sync = '<div class="set-row"><span>雲端同步<br><span class="tiny">登入後行程/任務/提醒/筆記會自動同步到其他裝置</span></span>' +
         '<button class="syncbtn in" id="fbSignIn">用 Google 登入</button></div>';
     }
+    var qsOpts = ['ganhua', 'inspire', 'bible'].map(function (k) {
+      return '<option value="' + k + '"' + (S.quoteSet === k ? ' selected' : '') + '>' + QUOTE_SET_LABELS[k] + '</option>';
+    }).join('');
+    var bgs = ['#ffffff', '#fff6ef', '#fff0f3', '#eef4ff', '#eefaf0', '#fffbe6', '#f3eefb', '#f4f1ec'];
+    var bgSwatches = bgs.map(function (c) {
+      return '<button class="bgsw' + (S.noteBg === c ? ' on' : '') + '" data-bg="' + c + '" style="background:' + c + '"></button>';
+    }).join('');
     return '<div class="appbar"><h1>設定</h1></div>' + sync +
       '<div class="set-row"><span>我的星座</span><select id="setZodiac">' + opts + '</select></div>' +
+      '<div class="set-row"><span>每日語錄</span><select id="setQuoteSet">' + qsOpts + '</select></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
-      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.1</p>';
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:10px"><span>筆記背景顏色</span><div class="bgrow">' + bgSwatches + '</div></div>' +
+      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.2</p>';
   }
 
   // ---------- 繪製 ----------
+  function applyNoteBg() {
+    try { document.documentElement.style.setProperty('--note-bg', S.noteBg || '#fff6ef'); } catch (e) {}
+  }
   function render() {
+    applyNoteBg();
     app.innerHTML = tab === 'cal' ? viewCalendar() : tab === 'note' ? viewNotes() : viewSettings();
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     bind();
@@ -437,7 +554,7 @@
     document.querySelectorAll('[data-act]').forEach(function (b) {
       b.onclick = function () {
         var a = b.dataset.act;
-        if (a === 'more') { var n = funIndex; while (QUOTES.length > 1 && n === funIndex) n = Math.floor(Math.random() * QUOTES.length); funIndex = n; render(); }
+        if (a === 'more') { var qn = currentQuotes().length, n = funIndex; while (qn > 1 && n === funIndex) n = Math.floor(Math.random() * qn); funIndex = n; render(); }
         else if (a === 'share') shareQuote();
         else if (a === 'back') { calView = 'month'; render(); }
         else if (a === 'add') openEditor(null);
@@ -450,6 +567,9 @@
     }
     var nsclear = document.getElementById('noteSearchClear');
     if (nsclear) nsclear.onclick = function () { noteQuery = ''; render(); };
+    document.querySelectorAll('.catbar button[data-cat]').forEach(function (b) {
+      b.onclick = function () { noteCatFilter = b.dataset.cat; render(); };
+    });
     // 行程 / 任務
     document.querySelectorAll('[data-dt]').forEach(function (b) {
       b.onclick = function () {
@@ -484,8 +604,13 @@
     });
     var sz = document.getElementById('setZodiac');
     if (sz) sz.onchange = function () { S.zodiac = sz.value; saveSettings(); };
+    var sqs = document.getElementById('setQuoteSet');
+    if (sqs) sqs.onchange = function () { S.quoteSet = sqs.value; funIndex = -1; saveSettings(); };
     var sw = document.getElementById('setWeek');
     if (sw) sw.onchange = function () { S.weekStart = +sw.value; saveSettings(); };
+    document.querySelectorAll('.bgsw').forEach(function (b) {
+      b.onclick = function () { S.noteBg = b.dataset.bg; applyNoteBg(); saveSettings(); document.querySelectorAll('.bgsw').forEach(function (x) { x.classList.toggle('on', x === b); }); };
+    });
     var yj = document.getElementById('setYiji');
     if (yj) yj.onclick = function () { S.showYiji = !S.showYiji; saveSettings(); yj.classList.toggle('off', !S.showYiji); };
     var si = document.getElementById('fbSignIn');
@@ -495,7 +620,7 @@
   }
 
   function shareQuote() {
-    var text = '「' + QUOTES[funIndex] + '」— 幹話日曆';
+    var text = '「' + currentQuotes()[funIndex] + '」— 幹話日曆';
     if (navigator.share) { navigator.share({ text: text }).catch(function () {}); }
     else if (navigator.clipboard) { navigator.clipboard.writeText(text).then(function () { toast('已複製幹話'); }).catch(function () { toast('長按文字可複製'); }); }
     else toast('長按文字可複製');
@@ -535,43 +660,75 @@
   var eBody = document.getElementById('eBody');
   var editingId = null;
 
+  var noteCatSel = document.getElementById('noteCat');
+  function catOptions(sel) {
+    var opts = '<option value="">未分類</option>';
+    (S.noteCats || []).forEach(function (c) { opts += '<option value="' + esc(c) + '"' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>'; });
+    opts += '<option value="__new__">＋ 新增分類…</option>';
+    return opts;
+  }
   function openEditor(id) {
     editingId = id;
     var n = id ? NOTES.filter(function (x) { return x.id === id; })[0] : null;
     eTitle.value = n ? n.title : '';
-    eBody.innerHTML = n ? n.body : '';
+    eBody.innerHTML = n ? (n.body || '') : '';
+    noteCatSel.innerHTML = catOptions(n ? (n.cat || '') : '');
+    curSize = 3; hideColorPop();
     editor.classList.remove('hidden');
+    updateToolbarState();
     setTimeout(function () { eTitle.focus(); }, 60);
   }
-  function closeEditor() { editor.classList.add('hidden'); }
+  function closeEditor() { editor.classList.add('hidden'); hideColorPop(); }
+
+  noteCatSel.onchange = function () {
+    if (noteCatSel.value === '__new__') {
+      var name = (prompt('新增分類名稱') || '').trim();
+      if (name) {
+        if ((S.noteCats || []).indexOf(name) === -1) { S.noteCats = (S.noteCats || []).concat([name]); saveSettings(); }
+        noteCatSel.innerHTML = catOptions(name);
+      } else { noteCatSel.innerHTML = catOptions(''); }
+    }
+  };
 
   document.getElementById('eCancel').onclick = closeEditor;
   document.getElementById('eSave').onclick = function () {
     var title = eTitle.value.trim();
     var body = eBody.innerHTML.trim();
     var plain = (eBody.textContent || '').trim();
+    var cat = noteCatSel.value === '__new__' ? '' : noteCatSel.value;
     if (!title && !plain) { // 空的不存
       if (editingId) deleteNote(editingId);
       closeEditor(); if (tab === 'note') render(); return;
     }
     if (editingId) {
-      NOTES.forEach(function (x) { if (x.id === editingId) { x.title = title; x.body = body; x.updated = Date.now(); } });
+      NOTES.forEach(function (x) { if (x.id === editingId) { x.title = title; x.body = body; x.cat = cat; x.updated = Date.now(); } });
     } else {
-      NOTES.push({ id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), title: title, body: body, updated: Date.now() });
+      NOTES.push({ id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), title: title, body: body, cat: cat, updated: Date.now() });
     }
     saveNotes(); closeEditor(); render();
   };
 
   // 格式工具列
-  var savedRange = null;
+  var savedRange = null, curSize = 3;
   function saveSel() { var s = window.getSelection(); if (s && s.rangeCount && eBody.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); }
-  function restoreSel() { if (savedRange) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(savedRange); } }
+  function restoreSel() { if (savedRange) { try { var s = window.getSelection(); s.removeAllRanges(); s.addRange(savedRange); } catch (e) {} } }
+  function exec(cmd, val) { try { document.execCommand('styleWithCSS', false, true); } catch (e) {} document.execCommand(cmd, false, val == null ? null : val); }
+  function changeSize(dir) { curSize = Math.max(1, Math.min(7, curSize + dir)); document.execCommand('fontSize', false, curSize); }
+  function toggleHeading() {
+    var block = '';
+    try { block = (document.queryCommandValue('formatBlock') || '').toLowerCase(); } catch (e) {}
+    document.execCommand('formatBlock', false, (block === 'h2' || block === '<h2>') ? 'p' : 'h2');
+  }
   document.querySelectorAll('.etool button').forEach(function (b) {
     b.onclick = function (ev) {
       ev.preventDefault();
       var fx = b.dataset.fx;
+      if (fx === 'WORD') { exportWord(eTitle.value.trim(), eBody.innerHTML); return; }
+      if (fx === 'IMG') { document.getElementById('imgPick').click(); return; }
       eBody.focus();
-      if (fx === 'B') document.execCommand('bold');
+      if (fx === 'UNDO') document.execCommand('undo');
+      else if (fx === 'REDO') document.execCommand('redo');
+      else if (fx === 'B') document.execCommand('bold');
       else if (fx === 'I') document.execCommand('italic');
       else if (fx === 'U') document.execCommand('underline');
       else if (fx === 'S') document.execCommand('strikeThrough');
@@ -579,27 +736,54 @@
       else if (fx === 'UL') document.execCommand('insertUnorderedList');
       else if (fx === 'OL') document.execCommand('insertOrderedList');
       else if (fx === 'HL') toggleHighlight();
-      else if (fx === 'COLOR') { saveSel(); document.getElementById('colorPick').click(); }
-      else if (fx === 'IMG') document.getElementById('imgPick').click();
-      else if (fx === 'MIC') toast('語音功能下一版加入');
-      else if (fx === 'WORD') exportWord(eTitle.value.trim(), eBody.innerHTML);
+      else if (fx === 'BIGGER') changeSize(1);
+      else if (fx === 'SMALLER') changeSize(-1);
+      else if (fx === 'COLOR') toggleColorPop();
+      updateToolbarState();
     };
   });
-  // 避免點工具列時失去選取
-  document.querySelector('.etool').addEventListener('mousedown', function (e) { e.preventDefault(); });
-
-  function toggleHeading() {
-    var block = '';
-    try { block = (document.queryCommandValue('formatBlock') || '').toLowerCase(); } catch (e) {}
-    document.execCommand('formatBlock', false, (block === 'h2' || block === '<h2>') ? 'p' : 'h2');
-  }
-
-  document.getElementById('colorPick').onchange = function () {
-    var c = this.value;
+  // 字體下拉
+  var fontSel = document.getElementById('fontSel');
+  fontSel.addEventListener('mousedown', function () { saveSel(); });
+  fontSel.onchange = function () {
+    var v = fontSel.value;
     eBody.focus(); restoreSel();
-    document.execCommand('styleWithCSS', false, true);
-    document.execCommand('foreColor', false, c);
+    if (v) exec('fontName', v);
+    fontSel.selectedIndex = 0;
   };
+  // 避免點工具列時失去選取（下拉選單除外）
+  document.querySelector('.etool').addEventListener('mousedown', function (e) {
+    if (e.target.tagName !== 'SELECT' && e.target.tagName !== 'OPTION') e.preventDefault();
+  });
+
+  // 顏色調色盤
+  var COLORS = ['#1d1726', '#e5484d', '#f5a623', '#eac100', '#2eac6a', '#3a7bd5', '#8b5cf6', '#e5509e', '#8a6d3b', '#9aa0a6'];
+  var colorPop = document.getElementById('colorPop');
+  colorPop.innerHTML = COLORS.map(function (c) { return '<button data-col="' + c + '" style="background:' + c + '"></button>'; }).join('');
+  function hideColorPop() { colorPop.classList.add('hidden'); }
+  function toggleColorPop() { saveSel(); colorPop.classList.toggle('hidden'); }
+  colorPop.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  colorPop.querySelectorAll('button').forEach(function (b) {
+    b.onclick = function () { eBody.focus(); restoreSel(); exec('foreColor', b.dataset.col); hideColorPop(); };
+  });
+
+  // 工具列開關狀態
+  function stateOn(cmd) { try { return document.queryCommandState(cmd); } catch (e) { return false; } }
+  function updateToolbarState() {
+    if (editor.classList.contains('hidden')) return;
+    var map = { B: 'bold', I: 'italic', U: 'underline', S: 'strikeThrough', UL: 'insertUnorderedList', OL: 'insertOrderedList' };
+    document.querySelectorAll('.etool button[data-fx]').forEach(function (b) {
+      var cmd = map[b.dataset.fx];
+      if (cmd) b.classList.toggle('on', stateOn(cmd));
+    });
+    var hBtn = document.querySelector('.etool button[data-fx="H"]');
+    if (hBtn) { var blk = ''; try { blk = (document.queryCommandValue('formatBlock') || '').toLowerCase(); } catch (e) {} hBtn.classList.toggle('on', blk === 'h2' || blk === '<h2>'); }
+  }
+  document.addEventListener('selectionchange', function () { if (!editor.classList.contains('hidden')) updateToolbarState(); });
+  // Tab 縮排/取消縮排清單
+  eBody.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab') { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); }
+  });
 
   function exportWord(title, bodyHtml) {
     title = title || '筆記';
@@ -665,7 +849,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, noteBg: S.noteBg, noteCats: S.noteCats }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};

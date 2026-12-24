@@ -17,7 +17,7 @@
   :root{
     --peach:#ff9f6e;--pink:#ff7a9c;--grape:#8b7bd8;--mint:#4cc3a5;
     --cream:#fff6ef;--ink:#3a3340;--muted:#a79fae;--line:#f0e6df;
-    --sun:#ffb340;--red:#ff6b6b;
+    --sun:#ffb340;--red:#ff6b6b;--note-bg:#fff6ef;
     --safe-t:env(safe-area-inset-top);--safe-b:env(safe-area-inset-bottom);
   }
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;
@@ -183,24 +183,47 @@
   nav .ic{font-size:21px;line-height:1}
 
   /* editor overlay */
-  .editor{position:fixed;inset:0;background:var(--cream);z-index:50;display:flex;
+  .editor{position:fixed;inset:0;background:var(--note-bg,#fff6ef);z-index:50;display:flex;
     flex-direction:column;padding-top:var(--safe-t)}
   .editor.hidden{display:none}
   .ebar{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;
     border-bottom:1px solid var(--line)}
   .ebar button{border:none;background:none;font-size:15px;font-weight:700}
   .ebar .cancel{color:var(--muted)}.ebar .save{color:var(--grape)}
-  .etool{display:flex;gap:5px;padding:8px 14px;flex-wrap:wrap}
+  .etool{display:flex;gap:5px;padding:8px 14px;flex-wrap:wrap;align-items:center}
   .etool button{width:36px;height:34px;border:none;background:#f6eef3;border-radius:9px;
     font-size:14px;font-weight:700;color:#6b5f78}
+  .etool button.on{background:var(--grape);color:#fff}
+  .etool select{height:34px;border:none;background:#f6eef3;border-radius:9px;
+    font-size:13px;font-weight:700;color:#6b5f78;padding:0 6px;font-family:inherit}
+  .cpop{display:flex;flex-wrap:wrap;gap:8px;padding:6px 16px 10px}
+  .cpop.hidden{display:none}
+  .cpop button{width:26px;height:26px;border-radius:50%;border:2px solid #fff;
+    box-shadow:0 1px 4px rgba(0,0,0,.18)}
   .efields{flex:1;display:flex;flex-direction:column;padding:4px 16px 16px;overflow:auto}
   .efields input,.efields .ebody{border:none;background:none;font-family:inherit;
     width:100%;color:var(--ink);outline:none}
   .efields input{font-size:19px;font-weight:800;padding:10px 0}
+  .notecat{align-self:flex-start;border:1.5px solid var(--line);border-radius:999px;
+    background:#fff;color:var(--grape);font-weight:700;font-size:13px;padding:5px 12px;
+    font-family:inherit;margin-bottom:6px}
   .efields .ebody{font-size:15px;line-height:1.8;flex:1;min-height:200px}
   .efields .ebody:empty:before{content:attr(data-ph);color:var(--muted)}
   .efields .ebody img{max-width:100%;border-radius:10px;margin:6px 0}
   .efields .ebody mark{background:#fff3a0;border-radius:3px}
+  .efields .ebody ul,.efields .ebody ol{padding-left:1.6em;margin:4px 0}
+  .efields .ebody h2{font-size:19px;font-weight:800;margin:8px 0 4px}
+  /* 設定：筆記背景色 + 分類篩選 */
+  .bgrow{display:flex;flex-wrap:wrap;gap:10px}
+  .bgsw{width:30px;height:30px;border-radius:50%;border:2px solid #fff;
+    box-shadow:0 1px 5px rgba(0,0,0,.12)}
+  .bgsw.on{outline:3px solid var(--grape);outline-offset:1px}
+  .catbar{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;-webkit-overflow-scrolling:touch}
+  .catbar button{flex-shrink:0;border:1.5px solid var(--line);background:#fff;color:#6b5f78;
+    border-radius:999px;padding:6px 14px;font-size:13px;font-weight:700;font-family:inherit}
+  .catbar button.on{background:var(--grape);color:#fff;border-color:var(--grape)}
+  .nitem .ncat{display:inline-block;font-size:11px;font-weight:700;color:var(--grape);
+    background:#efe9fb;border-radius:999px;padding:1px 8px;margin-bottom:4px}
 
   .toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 80px);transform:translateX(-50%);
     background:#3a3340;color:#fff;font-size:13px;padding:10px 16px;border-radius:999px;
@@ -223,6 +246,19 @@
       <button class="save" id="eSave">儲存</button>
     </div>
     <div class="etool">
+      <button data-fx="UNDO" title="復原">↶</button>
+      <button data-fx="REDO" title="重做">↷</button>
+      <select id="fontSel" title="字體">
+        <option value="">字體</option>
+        <option value="'PingFang TC','Microsoft JhengHei','Heiti TC',sans-serif">黑體</option>
+        <option value="'Songti TC','PMingLiU','Times New Roman',serif">明體</option>
+        <option value="'BiauKai','DFKai-SB','KaiTi',serif">楷體</option>
+        <option value="Arial,Helvetica,sans-serif">Arial</option>
+        <option value="Georgia,serif">Georgia</option>
+        <option value="'Times New Roman',Times,serif">Times</option>
+      </select>
+      <button data-fx="SMALLER" title="縮小">A−</button>
+      <button data-fx="BIGGER" title="放大">A＋</button>
       <button data-fx="H" title="標題" style="font-weight:800">H</button>
       <button data-fx="B" style="font-weight:800">B</button>
       <button data-fx="I" style="font-style:italic">I</button>
@@ -233,16 +269,16 @@
       <button data-fx="UL" title="項目符號">•</button>
       <button data-fx="OL" title="編號清單">1.</button>
       <button data-fx="IMG">🖼️</button>
-      <button data-fx="MIC">🎤</button>
       <button data-fx="WORD" title="匯出 Word" style="width:auto;padding:0 10px">⬇ Word</button>
     </div>
+    <div class="cpop hidden" id="colorPop"></div>
     <div class="efields">
       <input id="eTitle" placeholder="標題">
+      <select id="noteCat" class="notecat"></select>
       <div id="eBody" class="ebody" contenteditable="true" data-ph="開始寫點什麼…"></div>
     </div>
   </div>
   <input type="file" id="imgPick" accept="image/*" style="display:none">
-  <input type="color" id="colorPick" value="#e5484d" style="display:none">
 
   <div class="toast" id="toast"></div>
 
