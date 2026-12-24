@@ -1264,27 +1264,38 @@
     return map;
   }
   function saveICSEvents(map) { ICS_EVENTS = map; try { localStorage.setItem('gh_ics_events', JSON.stringify(map)); } catch (e) {} }
-  function fetchICS(url) {
+  function mergeICSMaps(maps) {
+    var out = {};
+    maps.forEach(function (m) { if (!m) return; Object.keys(m).forEach(function (k) { out[k] = (out[k] || []).concat(m[k]); }); });
+    Object.keys(out).forEach(function (k) { out[k].sort(function (a, b) { return (a.time || '').localeCompare(b.time || ''); }); });
+    return out;
+  }
+  // 抓一個 .ics，回傳事件 map 或 null（不存檔）
+  function fetchOneICS(url) {
     var u = url.trim().replace(/^webcal:\/\//i, 'https://');
     return fetchBytes(u).then(function (buf) {
       var text = new TextDecoder('utf-8').decode(buf);
       if (text.indexOf('BEGIN:VCALENDAR') < 0 && text.indexOf('BEGIN:VEVENT') < 0) return null;
-      var map = parseICS(text);
-      saveICSEvents(map);
-      try { localStorage.setItem('gh_ics_meta', JSON.stringify({ url: url, at: Date.now() })); } catch (e) {}
-      return map;
-    });
+      return parseICS(text);
+    }).catch(function () { return null; });
   }
+  // 抓所有訂閱、合併、存檔；cb('ok'|'partial'|'bad'|'none')
   function refreshICS(cb) {
-    if (!S.icsUrl) { if (cb) cb('none'); return; }
-    fetchICS(S.icsUrl).then(function (m) { if (m) { render(); if (cb) cb('ok'); } else if (cb) cb('bad'); })
-      .catch(function () { if (cb) cb('err'); });
+    var subs = S.icsSubs || [];
+    if (!subs.length) { saveICSEvents({}); try { localStorage.removeItem('gh_ics_meta'); } catch (e) {} if (cb) cb('none'); return; }
+    Promise.all(subs.map(function (s) { return fetchOneICS(s.url); })).then(function (maps) {
+      var ok = maps.filter(function (m) { return m; }).length;
+      saveICSEvents(mergeICSMaps(maps));
+      try { localStorage.setItem('gh_ics_meta', JSON.stringify({ sig: subsSig(), at: Date.now() })); } catch (e) {}
+      render();
+      if (cb) cb(ok === 0 ? 'bad' : ok < subs.length ? 'partial' : 'ok');
+    }).catch(function () { if (cb) cb('err'); });
   }
+  function subsSig() { return (S.icsSubs || []).map(function (s) { return s.url; }).join('|'); }
   function maybeRefreshICS() {
-    if (!S.icsUrl) return;
+    if (!(S.icsSubs || []).length) return;
     var meta; try { meta = JSON.parse(localStorage.getItem('gh_ics_meta') || '{}'); } catch (e) { meta = {}; }
-    // 網址變了，或距上次抓取超過 6 小時 → 重新抓
-    if (meta.url !== S.icsUrl || !meta.at || (Date.now() - meta.at > 6 * 3600 * 1000)) refreshICS();
+    if (meta.sig !== subsSig() || !meta.at || (Date.now() - meta.at > 6 * 3600 * 1000)) refreshICS();
   }
 
   // ---------- 台灣國定假日（規則判斷；特殊補假可能略有出入）----------
@@ -1481,7 +1492,7 @@
   }
 
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#15151a', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true, icsUrl: '' };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#15151a', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true, icsUrl: '', icsSubs: [] };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -1493,6 +1504,9 @@
   function saveNotes() { try { localStorage.setItem('gh_notes', JSON.stringify(NOTES)); } catch (e) {} schedulePush(); }
 
   var S = loadSettings();
+  // 遷移：舊版單一 icsUrl → 多訂閱 icsSubs 陣列
+  if (!S.icsSubs) S.icsSubs = [];
+  if (S.icsUrl && !S.icsSubs.some(function (x) { return x.url === S.icsUrl; })) { S.icsSubs.push({ url: S.icsUrl, name: '行事曆' }); S.icsUrl = ''; }
   var NOTES = loadNotes();
 
   // ---------- 農曆（lunar-javascript）----------
@@ -1845,20 +1859,23 @@
       '<span class="tiny">開啟＝抓線上今日運勢（優先 click108 中文，取不到自動用英文／離線版）；關閉＝純離線版</span></div>' +
       '<div class="set-row"><span>顯示農民曆宜忌</span><button class="sw' + (S.showYiji ? '' : ' off') + '" id="setYiji"></button></div>' +
       '<div class="set-row"><span>每週起始日</span><select id="setWeek"><option value="0"' + (S.weekStart === 0 ? ' selected' : '') + '>星期日</option><option value="1"' + (S.weekStart === 1 ? ' selected' : '') + '>星期一</option></select></div>' +
-      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>訂閱行事曆（iPhone／Google）</span>' +
-      '<input id="icsUrl" class="icsinput" placeholder="貼上行事曆網址（.ics 或 webcal://）" value="' + esc(S.icsUrl || '') + '" autocomplete="off">' +
-      '<div class="inline-ctrl"><button class="minibtn" id="icsSave">儲存並更新</button>' +
-      (S.icsUrl ? '<button class="minibtn" id="icsRefresh">立即更新</button><button class="minibtn del" id="icsClear">清除</button>' : '') + '</div>' +
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>訂閱行事曆（iPhone／Google，可多個）</span>' +
+      (S.icsSubs && S.icsSubs.length ? '<div class="ics-list">' + S.icsSubs.map(function (s, i) {
+        return '<div class="ics-sub"><span class="ics-sub-url" title="' + esc(s.url) + '">' + esc(s.name || s.url) + '</span><button class="minibtn del ics-del" data-i="' + i + '">刪除</button></div>';
+      }).join('') + '</div>' : '') +
+      '<input id="icsUrl" class="icsinput" placeholder="貼上行事曆網址（.ics 或 webcal://）" value="" autocomplete="off">' +
+      '<div class="inline-ctrl"><button class="minibtn" id="icsSave">新增訂閱</button>' +
+      (S.icsSubs && S.icsSubs.length ? '<button class="minibtn" id="icsRefresh">全部更新</button>' : '') + '</div>' +
       '<span class="tiny" id="icsStatus">' + icsStatusText() + '</span>' +
-      '<span class="tiny">把 iPhone／Google 行事曆的訂閱網址貼進來，行程會自動顯示在日曆上（唯讀）。取得網址的方法我會另外教你。</span></div>' +
-      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.4</p>';
+      '<span class="tiny">把行事曆的訂閱網址貼進來按「新增訂閱」，可加多個。行程會自動顯示在日曆上（唯讀）。取得網址的方法我會另外教你。</span></div>' +
+      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.5</p>';
   }
   function icsStatusText() {
-    if (!S.icsUrl) return '目前未訂閱';
+    if (!(S.icsSubs && S.icsSubs.length)) return '目前未訂閱';
     var meta; try { meta = JSON.parse(localStorage.getItem('gh_ics_meta') || '{}'); } catch (e) { meta = {}; }
     var cnt = 0; Object.keys(ICS_EVENTS).forEach(function (k) { cnt += ICS_EVENTS[k].length; });
-    if (meta.at) { var dt = new Date(meta.at); return '已訂閱 · 共 ' + cnt + ' 筆事件 · 最後更新 ' + (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + hhmm(dt); }
-    return '已訂閱，尚未抓取';
+    if (meta.at) { var dt = new Date(meta.at); return '已訂閱 ' + S.icsSubs.length + ' 個 · 共 ' + cnt + ' 筆事件 · 最後更新 ' + (dt.getMonth() + 1) + '/' + dt.getDate() + ' ' + hhmm(dt); }
+    return '已訂閱 ' + S.icsSubs.length + ' 個，尚未抓取';
   }
 
   // ---------- 繪製 ----------
@@ -1990,16 +2007,24 @@
     var icsSave = document.getElementById('icsSave');
     if (icsSave) icsSave.onclick = function () {
       var u = (document.getElementById('icsUrl').value || '').trim();
-      if (u && !/^(https?:|webcal:)/i.test(u)) { toast('請貼完整網址（http、https 或 webcal 開頭）'); return; }
-      S.icsUrl = u; saveSettings();
-      if (!u) { saveICSEvents({}); try { localStorage.removeItem('gh_ics_meta'); } catch (e) {} render(); return; }
+      if (!u) { toast('請先貼上行事曆網址'); return; }
+      if (!/^(https?:|webcal:)/i.test(u)) { toast('請貼完整網址（http、https 或 webcal 開頭）'); return; }
+      if (!S.icsSubs) S.icsSubs = [];
+      if (S.icsSubs.some(function (x) { return x.url === u; })) { toast('這個網址已經訂閱了'); return; }
+      S.icsSubs.push({ url: u, name: '行事曆 ' + (S.icsSubs.length + 1) }); saveSettings();
       toast('正在抓取行事曆…');
-      refreshICS(function (r) { toast(r === 'ok' ? '行事曆已更新 ✓' : r === 'bad' ? '網址內容不是行事曆格式' : '抓取失敗，稍後再試'); render(); });
+      refreshICS(function (r) { toast(r === 'ok' ? '行事曆已更新 ✓' : r === 'partial' ? '部分訂閱抓取失敗' : r === 'bad' ? '網址內容不是行事曆格式' : '抓取失敗，稍後再試'); render(); });
     };
     var icsRefresh = document.getElementById('icsRefresh');
-    if (icsRefresh) icsRefresh.onclick = function () { toast('更新中…'); refreshICS(function (r) { toast(r === 'ok' ? '已更新 ✓' : '更新失敗，稍後再試'); render(); }); };
-    var icsClear = document.getElementById('icsClear');
-    if (icsClear) icsClear.onclick = function () { if (!confirm('取消訂閱並清除已抓取的行事曆？')) return; S.icsUrl = ''; saveSettings(); saveICSEvents({}); try { localStorage.removeItem('gh_ics_meta'); } catch (e) {} render(); };
+    if (icsRefresh) icsRefresh.onclick = function () { toast('更新中…'); refreshICS(function (r) { toast(r === 'ok' ? '已更新 ✓' : r === 'partial' ? '部分訂閱抓取失敗' : '更新失敗，稍後再試'); render(); }); };
+    document.querySelectorAll('.ics-del').forEach(function (b) {
+      b.onclick = function () {
+        var i = +b.dataset.i; if (!(S.icsSubs && S.icsSubs[i])) return;
+        if (!confirm('取消訂閱「' + (S.icsSubs[i].name || S.icsSubs[i].url) + '」？')) return;
+        S.icsSubs.splice(i, 1); saveSettings();
+        toast('更新中…'); refreshICS(function () { render(); });
+      };
+    });
     document.querySelectorAll('.bgsw').forEach(function (b) {
       b.onclick = function () { if (S.theme === 'dark') S.darkBg = b.dataset.bg; else S.noteBg = b.dataset.bg; applyTheme(); saveSettings(); render(); };
     });
@@ -2317,7 +2342,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off', lastSyncErr = '';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro, icsUrl: S.icsUrl || '' }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro, icsSubs: S.icsSubs || [] }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
@@ -2346,19 +2371,20 @@
   }
   function applyRemote(data) {
     applyingRemote = true;
-    var prevIcs = S.icsUrl;
+    var prevSig = subsSig();
     try {
       if (data) {
         NOTES = mergeNotes(NOTES, data.notes);
         EVENTS = mergeEvents(EVENTS, data.events);
         if (data.settings) S = Object.assign({}, S, data.settings);
+        if (!S.icsSubs) S.icsSubs = [];
         try { localStorage.setItem('gh_notes', JSON.stringify(NOTES)); } catch (e) {}
         try { localStorage.setItem('gh_events', JSON.stringify(EVENTS)); } catch (e) {}
         try { localStorage.setItem('gh_settings', JSON.stringify(S)); } catch (e) {}
       }
     } finally { applyingRemote = false; }
     render();
-    if (S.icsUrl && S.icsUrl !== prevIcs) maybeRefreshICS(); // 另一台設定的訂閱網址同步過來 → 抓取
+    if ((S.icsSubs || []).length && subsSig() !== prevSig) maybeRefreshICS(); // 另一台設定的訂閱同步過來 → 抓取
   }
   function onRemote(snap) {
     var data = snap.exists ? snap.data() : null;
