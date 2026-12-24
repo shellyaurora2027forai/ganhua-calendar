@@ -760,8 +760,49 @@
   }
   function mascotFor(d) { return S.dogTheme === 'cat' ? catFor(d) : dogFor(d); }
 
+  // ---------- 自訂插圖主題（存裝置 IndexedDB）----------
+  var IDB = (function () {
+    var dbp = null;
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise(function (res, rej) {
+        var r = indexedDB.open('ghcal', 1);
+        r.onupgradeneeded = function () { var db = r.result; if (!db.objectStoreNames.contains('imgs')) db.createObjectStore('imgs', { keyPath: 'key' }); };
+        r.onsuccess = function () { res(r.result); };
+        r.onerror = function () { rej(r.error); };
+      });
+      return dbp;
+    }
+    function tx(mode, fn) {
+      return open().then(function (db) {
+        return new Promise(function (res, rej) {
+          var t = db.transaction('imgs', mode), st = t.objectStore('imgs'), out;
+          out = fn(st);
+          t.oncomplete = function () { res(out && out.result !== undefined ? out.result : out); };
+          t.onerror = function () { rej(t.error); };
+        });
+      });
+    }
+    return {
+      put: function (rec) { return tx('readwrite', function (st) { st.put(rec); }); },
+      get: function (key) { return open().then(function (db) { return new Promise(function (res, rej) { var rq = db.transaction('imgs', 'readonly').objectStore('imgs').get(key); rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { rej(rq.error); }; }); }); },
+      del: function (key) { return tx('readwrite', function (st) { st.delete(key); }); }
+    };
+  })();
+  function imgThemeOf(id) { return (S.imgThemes || []).filter(function (t) { return t.id === id; })[0]; }
+  function dayNumOf(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2000, 0, 1)) / 86400000); }
+  function usingImgTheme() { return S.dogTheme && S.dogTheme.indexOf('i:') === 0 && imgThemeOf(S.dogTheme.slice(2)); }
+  function loadDayMascot(d) {
+    var el = document.getElementById('mascotImg'); if (!el) return;
+    var t = usingImgTheme(); if (!t || !t.count) return;
+    var i = ((dayNumOf(d) % t.count) + t.count) % t.count;
+    IDB.get(t.id + ':' + i).then(function (rec) {
+      if (rec && rec.blob) { try { el.src = URL.createObjectURL(rec.blob); } catch (e) {} }
+    }).catch(function () {});
+  }
+
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [] };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#1b1822', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [] };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -891,8 +932,9 @@
     var wd = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
     if (funIndex < 0) funIndex = dailyQuote(d);
 
+    var mascot = usingImgTheme() ? '<img class="mascot-img" id="mascotImg" alt="每日插圖">' : mascotFor(d);
     var fun = '<div class="funcard"><span class="pin">📌 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 今日' + esc(quoteSetLabel(S.quoteSet)) + '</span>' +
-      mascotFor(d) + '<div class="q">「' + esc(currentQuotes()[funIndex]) + '」</div>' +
+      mascot + '<div class="q">「' + esc(currentQuotes()[funIndex]) + '」</div>' +
       '<div class="funbtns"><button class="b-more" data-act="more">🎲 換一則</button>' +
       '<button class="b-share" data-act="share">分享 ↗</button></div></div>';
 
@@ -1050,16 +1092,28 @@
     var dtOpts = [['dog', '醜狗 🐶'], ['cat', '貓貓 🐱']].map(function (k) {
       return '<option value="' + k[0] + '"' + (S.dogTheme === k[0] ? ' selected' : '') + '>' + k[1] + '</option>';
     }).join('');
+    dtOpts += (S.imgThemes || []).map(function (t) {
+      var v = 'i:' + t.id;
+      return '<option value="' + v + '"' + (S.dogTheme === v ? ' selected' : '') + '>' + esc(t.name) + '（' + t.count + '張）</option>';
+    }).join('');
+    var isCustomImg = S.dogTheme && S.dogTheme.indexOf('i:') === 0;
     var themeSel = '<div class="segtoggle"><button data-theme-set="light" class="' + (S.theme !== 'dark' ? 'on' : '') + '">☀️ 淺色</button>' +
       '<button data-theme-set="dark" class="' + (S.theme === 'dark' ? 'on' : '') + '">🌙 深色</button></div>';
-    var bgs = ['#fff6ef', '#ffffff', '#fff0f3', '#eef4ff', '#eefaf0', '#fffbe6', '#f3eefb', '#f4f1ec'];
+    var isDark = S.theme === 'dark';
+    var bgs = isDark ? ['#1b1822', '#14171f', '#1a1512', '#101418', '#1c1320', '#12181a', '#0f1217', '#201a24']
+      : ['#fff6ef', '#ffffff', '#fff0f3', '#eef4ff', '#eefaf0', '#fffbe6', '#f3eefb', '#f4f1ec'];
+    var curBg = isDark ? (S.darkBg || '#1b1822') : (S.noteBg || '#fff6ef');
     var bgSwatches = bgs.map(function (c) {
-      return '<button class="bgsw' + (S.theme !== 'dark' && S.noteBg === c ? ' on' : '') + '" data-bg="' + c + '" style="background:' + c + '"></button>';
+      return '<button class="bgsw' + (curBg === c ? ' on' : '') + '" data-bg="' + c + '" style="background:' + c + '"></button>';
     }).join('');
     return '<div class="appbar"><h1>設定</h1></div>' + sync +
       '<div class="set-row"><span>主題</span>' + themeSel + '</div>' +
-      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:10px"><span>App 背景色<span class="tiny">（淺色主題）</span></span><div class="bgrow">' + bgSwatches + '</div></div>' +
-      '<div class="set-row"><span>插圖主題</span><select id="setDogTheme">' + dtOpts + '</select></div>' +
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:10px"><span>App 背景色<span class="tiny">（目前：' + (isDark ? '深色' : '淺色') + '主題）</span></span><div class="bgrow">' + bgSwatches + '</div></div>' +
+      '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>插圖主題</span>' +
+      '<div class="inline-ctrl"><select id="setDogTheme">' + dtOpts + '</select>' +
+      '<button class="minibtn" id="illustUpload">＋上傳插圖</button>' +
+      (isCustomImg ? '<button class="minibtn del" id="illustDelete">刪除</button>' : '') + '</div>' +
+      '<span class="tiny">可一次選多張圖（相簿或檔案），成為一個主題，每天隨機抽一張。圖片存在這台裝置</span></div>' +
       '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>每日語錄</span>' +
       '<div class="inline-ctrl"><select id="setQuoteSet">' + qsOpts + '</select>' +
       '<button class="minibtn" id="qsUpload">＋上傳 txt</button>' +
@@ -1077,8 +1131,7 @@
       var root = document.documentElement;
       var dark = S.theme === 'dark';
       root.setAttribute('data-theme', dark ? 'dark' : 'light');
-      if (dark) root.style.removeProperty('--cream');
-      else root.style.setProperty('--cream', S.noteBg || '#fff6ef');
+      root.style.setProperty('--cream', dark ? (S.darkBg || '#1b1822') : (S.noteBg || '#fff6ef'));
     } catch (e) {}
   }
   function render() {
@@ -1103,7 +1156,7 @@
     document.querySelectorAll('.cell[data-day]').forEach(function (c) {
       c.onclick = function () { selected = new Date(cursor.getFullYear(), cursor.getMonth(), +c.dataset.day); funIndex = -1; calView = 'day'; render(); };
     });
-    if (tab === 'cal' && calView === 'day') { var dv = document.getElementById('dayview'); if (dv) attachDaySwipe(dv); }
+    if (tab === 'cal' && calView === 'day') { var dv = document.getElementById('dayview'); if (dv) attachDaySwipe(dv); loadDayMascot(selected); }
     document.querySelectorAll('.ymini[data-month]').forEach(function (c) {
       c.onclick = function () { cursor = new Date(cursor.getFullYear(), +c.dataset.month, 1); calView = 'month'; render(); };
     });
@@ -1173,13 +1226,23 @@
     };
     var sdt = document.getElementById('setDogTheme');
     if (sdt) sdt.onchange = function () { S.dogTheme = sdt.value; saveSettings(); };
+    var ilU = document.getElementById('illustUpload');
+    if (ilU) ilU.onclick = function () { document.getElementById('illustPick').click(); };
+    var ilD = document.getElementById('illustDelete');
+    if (ilD) ilD.onclick = function () {
+      if (!confirm('刪除目前這個插圖主題？（圖片會從這台裝置移除）')) return;
+      var id = S.dogTheme.slice(2), t = imgThemeOf(id);
+      if (t) { for (var i = 0; i < t.count; i++) IDB.del(id + ':' + i); }
+      S.imgThemes = (S.imgThemes || []).filter(function (x) { return x.id !== id; });
+      S.dogTheme = 'dog'; saveSettings(); render();
+    };
     document.querySelectorAll('[data-theme-set]').forEach(function (b) {
       b.onclick = function () { S.theme = b.dataset.themeSet; applyTheme(); saveSettings(); render(); };
     });
     var sw = document.getElementById('setWeek');
     if (sw) sw.onchange = function () { S.weekStart = +sw.value; saveSettings(); };
     document.querySelectorAll('.bgsw').forEach(function (b) {
-      b.onclick = function () { S.noteBg = b.dataset.bg; S.theme = 'light'; applyTheme(); saveSettings(); render(); };
+      b.onclick = function () { if (S.theme === 'dark') S.darkBg = b.dataset.bg; else S.noteBg = b.dataset.bg; applyTheme(); saveSettings(); render(); };
     });
     var yj = document.getElementById('setYiji');
     if (yj) yj.onclick = function () { S.showYiji = !S.showYiji; saveSettings(); yj.classList.toggle('off', !S.showYiji); };
@@ -1417,6 +1480,27 @@
     reader.readAsText(f, 'utf-8');
   };
 
+  document.getElementById('illustPick').onchange = function () {
+    var files = [].slice.call(this.files || []).filter(function (f) { return /^image\//.test(f.type); });
+    this.value = '';
+    if (!files.length) { toast('沒有選到圖片'); return; }
+    var name = (prompt('這個插圖主題的名稱', '我的插圖') || '').trim() || '我的插圖';
+    var id = 'i' + Date.now().toString(36);
+    toast('正在存入 ' + files.length + ' 張圖…');
+    var idx = 0;
+    (function next() {
+      if (idx >= files.length) {
+        S.imgThemes = (S.imgThemes || []).concat([{ id: id, name: name, count: files.length }]);
+        S.dogTheme = 'i:' + id; saveSettings(); render();
+        toast('已新增插圖主題「' + name + '」（' + files.length + ' 張）');
+        return;
+      }
+      IDB.put({ key: id + ':' + idx, themeId: id, idx: idx, blob: files[idx] })
+        .then(function () { idx++; next(); })
+        .catch(function () { idx++; next(); });
+    })();
+  };
+
   // ---------- 底部導覽 ----------
   document.querySelectorAll('nav button').forEach(function (b) {
     b.onclick = function () { tab = b.dataset.tab; if (tab === 'cal' && calView === 'day') { } render(); };
@@ -1438,7 +1522,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
