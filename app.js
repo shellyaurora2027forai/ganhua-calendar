@@ -633,15 +633,45 @@
     }
     return best || null;
   }
-  // click108（中文）：經由公用 CORS proxy 取頁面再解析
+  // 多個公用 CORS proxy（回傳原始 bytes），依序嘗試
+  var PROXIES = [
+    function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); },
+    function (u) { return 'https://corsproxy.io/?url=' + encodeURIComponent(u); },
+    function (u) { return 'https://thingproxy.freeboard.io/fetch/' + u; }
+  ];
+  function fetchBytes(target, i) {
+    i = i || 0;
+    if (i >= PROXIES.length) return Promise.reject(new Error('all proxies failed'));
+    return fetch(PROXIES[i](target)).then(function (r) { if (!r.ok) throw new Error('bad'); return r.arrayBuffer(); })
+      .catch(function () { return fetchBytes(target, i + 1); });
+  }
+  // click108 頁面是 Big5；嘗試 big5 解碼，失敗再試 utf-8
+  function decodePage(buf) {
+    var html = '';
+    try { html = new TextDecoder('big5').decode(buf); } catch (e) { html = ''; }
+    if (!html || html.indexOf('運勢') < 0) {
+      try { var alt = new TextDecoder('utf-8').decode(buf); if (alt.indexOf('運勢') >= 0 || !html) html = alt; } catch (e2) {}
+    }
+    return html;
+  }
+  // 抓 click108 的「今日○○座解析」區塊（含整體/愛情/事業/財運 運勢）
+  function extractClick108(doc) {
+    var nodes = doc.querySelectorAll('div,section,article,td,ul');
+    var best = null, bestLen = 1e9;
+    for (var i = 0; i < nodes.length; i++) {
+      var t = blockText(nodes[i]);
+      if (t && t.indexOf('整體運勢') >= 0 && t.indexOf('愛情運勢') >= 0 && t.length < 1800 && t.length < bestLen) { best = t; bestLen = t.length; }
+    }
+    return best || extractFortune(doc);
+  }
+  // click108（中文）：經由公用 CORS proxy 取頁面、Big5 解碼再解析
   function fetchHoroZh(zkey, d) {
     var idx = zodiacIndex(zkey);
     var target = 'https://astro.click108.com.tw/daily_0.php?iAstro=' + idx;
-    var proxy = 'https://api.allorigins.win/get?url=' + encodeURIComponent(target);
-    return fetch(proxy).then(function (r) { return r.json(); }).then(function (j) {
-      var html = j && j.contents; if (!html) return null;
+    return fetchBytes(target).then(function (buf) {
+      var html = decodePage(buf); if (!html) return null;
       var doc = new DOMParser().parseFromString(html, 'text/html');
-      var t = extractFortune(doc);
+      var t = extractClick108(doc);
       if (t) { horoCacheSet(zkey, d, t, 'click108'); return { text: t, src: 'click108' }; }
       return null;
     });
