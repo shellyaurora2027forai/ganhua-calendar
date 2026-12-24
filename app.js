@@ -61,8 +61,8 @@
   function starStr(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
 
   // ---------- 簡體 → 繁體（農民曆用字）----------
-  var _SIMP = "习产亲仓会养动医发启坏墙学宁帐开归无机桥殓涂渔猎盖种竖筑纳经绘络网艺蚁补订讼词诸谢财货车进针钻门问饰馀马丧佣坟扫挂斋断寿庙厕结节国庆劳妇儿树军";
-  var _TRAD = "習產親倉會養動醫發啟壞牆學寧帳開歸無機橋殮塗漁獵蓋種豎築納經繪絡網藝蟻補訂訟詞諸謝財貨車進針鑽門問飾餘馬喪傭墳掃掛齋斷壽廟廁結節國慶勞婦兒樹軍";
+  var _SIMP = "习产亲仓会养动医发启坏墙学宁帐开归无机桥殓涂渔猎盖种竖筑纳经绘络网艺蚁补订讼词诸谢财货车进针钻门问饰馀马丧佣坟扫挂斋断寿庙厕结节国庆劳妇儿树军东龙鸡猪岁";
+  var _TRAD = "習產親倉會養動醫發啟壞牆學寧帳開歸無機橋殮塗漁獵蓋種豎築納經繪絡網藝蟻補訂訟詞諸謝財貨車進針鑽門問飾餘馬喪傭墳掃掛齋斷壽廟廁結節國慶勞婦兒樹軍東龍雞豬歲";
   var _MAP = {};
   for (var _i = 0; _i < _SIMP.length; _i++) _MAP[_SIMP[_i]] = _TRAD[_i];
   function toT(s) { return (s == null) ? s : String(s).replace(/[\u4e00-\u9fff]/g, function (c) { return _MAP[c] || c; }); }
@@ -203,7 +203,7 @@
       segBtn('年', 'year') + segBtn('月', 'month') + segBtn('日', 'day') + '</div>';
     var head = '<div class="appbar"><h1>日曆</h1>' + seg + '</div>';
     if (calView === 'year') return head + yearBody();
-    if (calView === 'day') return head + dayBody();
+    if (calView === 'day') return head + '<div id="dayview">' + dayBody() + '</div>';
     return head + monthBody();
   }
   function segBtn(label, v) { return '<button data-view="' + v + '" class="' + (calView === v ? 'on' : '') + '">' + label + '</button>'; }
@@ -269,9 +269,11 @@
       '<div class="funbtns"><button class="b-more" data-act="more">🎲 換一則</button>' +
       '<button class="b-share" data-act="share">分享 ↗</button></div></div>';
 
-    var dhead = '<div class="dhead"><div class="big">' + d.getDate() + '</div>' +
+    var dhead = '<div class="dhead"><button class="arrow dnav" data-nav="pd" aria-label="前一天">‹</button>' +
+      '<div class="dmid"><div class="big">' + d.getDate() + '</div>' +
       '<div class="sub">' + d.getFullYear() + ' 年 ' + (d.getMonth() + 1) + ' 月 · 星期' + wd + '</div>' +
-      '<div class="lun">農曆 ' + esc(L.month + L.day) + '</div></div>';
+      '<div class="lun">農曆 ' + esc(L.month + L.day) + '</div></div>' +
+      '<button class="arrow dnav" data-nav="nd" aria-label="後一天">›</button></div>';
 
     var yiji = '';
     if (S.showYiji) {
@@ -420,12 +422,15 @@
       pm: function () { cursor = new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1); },
       nm: function () { cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1); },
       py: function () { cursor = new Date(cursor.getFullYear() - 1, 0, 1); },
-      ny: function () { cursor = new Date(cursor.getFullYear() + 1, 0, 1); }
+      ny: function () { cursor = new Date(cursor.getFullYear() + 1, 0, 1); },
+      pd: function () { changeDay(-1); },
+      nd: function () { changeDay(1); }
     };
     document.querySelectorAll('[data-nav]').forEach(function (b) { b.onclick = function () { navBtns[b.dataset.nav](); render(); }; });
     document.querySelectorAll('.cell[data-day]').forEach(function (c) {
       c.onclick = function () { selected = new Date(cursor.getFullYear(), cursor.getMonth(), +c.dataset.day); funIndex = -1; calView = 'day'; render(); };
     });
+    if (tab === 'cal' && calView === 'day') { var dv = document.getElementById('dayview'); if (dv) attachDaySwipe(dv); }
     document.querySelectorAll('.ymini[data-month]').forEach(function (c) {
       c.onclick = function () { cursor = new Date(cursor.getFullYear(), +c.dataset.month, 1); calView = 'month'; render(); };
     });
@@ -497,6 +502,21 @@
   }
 
   // 左滑刪除
+  function changeDay(delta) {
+    selected = new Date(selected.getFullYear(), selected.getMonth(), selected.getDate() + delta);
+    funIndex = -1;
+  }
+  // 日檢視左右滑切換：向右滑→後一天，向左滑→前一天
+  function attachDaySwipe(el) {
+    var sx = 0, sy = 0, tracking = false;
+    el.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true; }, { passive: true });
+    el.addEventListener('touchend', function (e) {
+      if (!tracking) return; tracking = false;
+      var t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { changeDay(dx > 0 ? 1 : -1); render(); }
+    }, { passive: true });
+  }
+
   function enableSwipeDelete(el) {
     var sx = 0, dx = 0, on = false;
     el.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; dx = 0; on = true; }, { passive: true });
@@ -543,21 +563,64 @@
   };
 
   // 格式工具列
+  var savedRange = null;
+  function saveSel() { var s = window.getSelection(); if (s && s.rangeCount && eBody.contains(s.anchorNode)) savedRange = s.getRangeAt(0).cloneRange(); }
+  function restoreSel() { if (savedRange) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(savedRange); } }
   document.querySelectorAll('.etool button').forEach(function (b) {
     b.onclick = function (ev) {
       ev.preventDefault();
       var fx = b.dataset.fx;
       eBody.focus();
       if (fx === 'B') document.execCommand('bold');
+      else if (fx === 'I') document.execCommand('italic');
       else if (fx === 'U') document.execCommand('underline');
+      else if (fx === 'S') document.execCommand('strikeThrough');
+      else if (fx === 'H') toggleHeading();
+      else if (fx === 'UL') document.execCommand('insertUnorderedList');
+      else if (fx === 'OL') document.execCommand('insertOrderedList');
       else if (fx === 'HL') toggleHighlight();
+      else if (fx === 'COLOR') { saveSel(); document.getElementById('colorPick').click(); }
       else if (fx === 'IMG') document.getElementById('imgPick').click();
       else if (fx === 'MIC') toast('語音功能下一版加入');
-      else if (fx === 'PEN') toast('手寫功能下一版加入');
+      else if (fx === 'WORD') exportWord(eTitle.value.trim(), eBody.innerHTML);
     };
   });
   // 避免點工具列時失去選取
   document.querySelector('.etool').addEventListener('mousedown', function (e) { e.preventDefault(); });
+
+  function toggleHeading() {
+    var block = '';
+    try { block = (document.queryCommandValue('formatBlock') || '').toLowerCase(); } catch (e) {}
+    document.execCommand('formatBlock', false, (block === 'h2' || block === '<h2>') ? 'p' : 'h2');
+  }
+
+  document.getElementById('colorPick').onchange = function () {
+    var c = this.value;
+    eBody.focus(); restoreSel();
+    document.execCommand('styleWithCSS', false, true);
+    document.execCommand('foreColor', false, c);
+  };
+
+  function exportWord(title, bodyHtml) {
+    title = title || '筆記';
+    var fname = title.replace(/[\\/:*?"<>|]/g, '_') + '.doc';
+    var html = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" ' +
+      'xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>' + esc(title) + '</title>' +
+      '<style>body{font-family:"Microsoft JhengHei","PMingLiU",sans-serif;font-size:12pt;line-height:1.6}h1{font-size:20pt}h2{font-size:15pt}img{max-width:100%}</style>' +
+      '</head><body><h1>' + esc(title) + '</h1>' + (bodyHtml || '') + '</body></html>';
+    var blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+    var file = null;
+    try { file = new File([blob], fname, { type: 'application/msword' }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: title }).then(function () { toast('已匯出，可存到檔案'); }).catch(function () {});
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = fname;
+    document.body.appendChild(a); a.click();
+    setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); toast('已匯出 Word 檔'); }, 200);
+  }
 
   function toggleHighlight() {
     try {

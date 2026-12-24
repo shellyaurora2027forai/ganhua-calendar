@@ -81,7 +81,9 @@
   .b-more{background:var(--pink);color:#fff}
   .b-share{background:#fff;color:#c77;box-shadow:0 2px 8px rgba(0,0,0,.06)}
 
-  .dhead{text-align:center;padding:12px 0 2px}
+  .dhead{display:flex;align-items:center;justify-content:space-between;text-align:center;padding:12px 0 2px}
+  .dhead .dmid{flex:1}
+  .dhead .dnav{flex-shrink:0;box-shadow:0 2px 8px rgba(80,60,90,.08);font-size:20px;color:var(--grape)}
   .dhead .big{font-size:48px;font-weight:800;color:var(--grape);line-height:1}
   .dhead .sub{font-size:13px;color:#7a6f86;margin-top:2px}
   .dhead .lun{font-size:13px;font-weight:700;color:var(--grape)}
@@ -221,12 +223,18 @@
       <button class="save" id="eSave">儲存</button>
     </div>
     <div class="etool">
+      <button data-fx="H" title="標題" style="font-weight:800">H</button>
       <button data-fx="B" style="font-weight:800">B</button>
+      <button data-fx="I" style="font-style:italic">I</button>
       <button data-fx="U" style="text-decoration:underline">U</button>
+      <button data-fx="S" style="text-decoration:line-through">S</button>
       <button data-fx="HL" style="background:#fff3a0">🖍️</button>
+      <button data-fx="COLOR" title="文字顏色">🎨</button>
+      <button data-fx="UL" title="項目符號">•</button>
+      <button data-fx="OL" title="編號清單">1.</button>
       <button data-fx="IMG">🖼️</button>
       <button data-fx="MIC">🎤</button>
-      <button data-fx="PEN">✍️</button>
+      <button data-fx="WORD" title="匯出 Word" style="width:auto;padding:0 10px">⬇ Word</button>
     </div>
     <div class="efields">
       <input id="eTitle" placeholder="標題">
@@ -234,6 +242,7 @@
     </div>
   </div>
   <input type="file" id="imgPick" accept="image/*" style="display:none">
+  <input type="color" id="colorPick" value="#e5484d" style="display:none">
 
   <div class="toast" id="toast"></div>
 
