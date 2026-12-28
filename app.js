@@ -1534,7 +1534,7 @@
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
   }
-  function saveSettings() { try { localStorage.setItem('gh_settings', JSON.stringify(S)); } catch (e) {} schedulePush(); }
+  function saveSettings() { if (!applyingRemote) S.sRev = Date.now(); try { localStorage.setItem('gh_settings', JSON.stringify(S)); } catch (e) {} schedulePush(); }
   function loadNotes() {
     try { return JSON.parse(localStorage.getItem('gh_notes') || '[]'); } catch (e) { return []; }
   }
@@ -2433,7 +2433,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off', lastSyncErr = '';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro, icsSubs: S.icsSubs || [], driveKey: S.driveKey || '', driveThemes: S.driveThemes || [] }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro, icsSubs: S.icsSubs || [], driveKey: S.driveKey || '', driveThemes: S.driveThemes || [], sRev: S.sRev || 0 }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
@@ -2467,7 +2467,8 @@
       if (data) {
         NOTES = mergeNotes(NOTES, data.notes);
         EVENTS = mergeEvents(EVENTS, data.events);
-        if (data.settings) S = Object.assign({}, S, data.settings);
+        // 設定採「最新者勝」：只有雲端設定『嚴格較新』才覆蓋本機；版本相同就各自保留，不互相覆蓋(避免舊設定蓋掉另一台的插圖/星座)
+        if (data.settings && ((data.settings.sRev || 0) > (S.sRev || 0))) S = Object.assign({}, S, data.settings);
         if (!S.icsSubs) S.icsSubs = [];
         try { localStorage.setItem('gh_notes', JSON.stringify(NOTES)); } catch (e) {}
         try { localStorage.setItem('gh_events', JSON.stringify(EVENTS)); } catch (e) {}
@@ -2486,7 +2487,8 @@
   }
   function stateSig(notes, events, settings) {
     var ev = {}; Object.keys(events || {}).forEach(function (k) { ev[k] = sortById(events[k]); });
-    return stableStr({ notes: sortById(notes), events: ev, settings: settings || {} });
+    // 設定以版本號(sRev)比對，而非整包內容：版本相同視為同一版，避免 legacy 設定(無 sRev)差異造成無限互推
+    return stableStr({ notes: sortById(notes), events: ev, sRev: (settings && settings.sRev) || 0 });
   }
   function onRemote(snap) {
     var data = snap.exists ? snap.data() : null;
