@@ -1482,8 +1482,45 @@
   function imgThemeOf(id) { return (S.imgThemes || []).filter(function (t) { return t.id === id; })[0]; }
   function dayNumOf(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(2000, 0, 1)) / 86400000); }
   function usingImgTheme() { return S.dogTheme && S.dogTheme.indexOf('i:') === 0 && imgThemeOf(S.dogTheme.slice(2)); }
+
+  // ---------- Google Drive 插圖主題（公開資料夾 + API 金鑰，跨裝置同步）----------
+  function driveThemeOf(id) { return (S.driveThemes || []).filter(function (t) { return t.id === id; })[0]; }
+  function usingDriveTheme() { return S.dogTheme && S.dogTheme.indexOf('g:') === 0 && driveThemeOf(S.dogTheme.slice(2)); }
+  function usingPhotoTheme() { return usingImgTheme() || usingDriveTheme(); }
+  function driveFolderId(url) {
+    var s = (url || '').trim();
+    var m = s.match(/\/folders\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+    if (m) return m[1];
+    if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s; // 直接貼資料夾 ID
+    return '';
+  }
+  function driveImgUrl(fileId) { return 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1000'; }
+  // 用 Drive API 列出公開資料夾裡的圖片檔 ID（在使用者瀏覽器執行，需資料夾公開 + 金鑰）
+  function fetchDriveFileList(folderId, key) {
+    var ids = [];
+    function page(token) {
+      var q = encodeURIComponent("'" + folderId + "' in parents and mimeType contains 'image/' and trashed=false");
+      var url = 'https://www.googleapis.com/drive/v3/files?q=' + q +
+        '&key=' + encodeURIComponent(key) + '&fields=nextPageToken,files(id,name)&pageSize=200&orderBy=name' +
+        '&supportsAllDrives=true&includeItemsFromAllDrives=true' + (token ? '&pageToken=' + token : '');
+      return fetch(url).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) throw new Error((j.error && j.error.message) || 'Drive API 錯誤');
+        (j.files || []).forEach(function (f) { ids.push(f.id); });
+        if (j.nextPageToken && ids.length < 1000) return page(j.nextPageToken);
+        return ids;
+      });
+    }
+    return page('');
+  }
   function loadDayMascot(d) {
     var el = document.getElementById('mascotImg'); if (!el) return;
+    var dt = usingDriveTheme();
+    if (dt) {
+      var files = dt.files || []; if (!files.length) return;
+      var gi = ((dayNumOf(d) % files.length) + files.length) % files.length;
+      el.src = driveImgUrl(files[gi]);
+      return;
+    }
     var t = usingImgTheme(); if (!t || !t.count) return;
     var i = ((dayNumOf(d) % t.count) + t.count) % t.count;
     IDB.get(t.id + ':' + i).then(function (rec) {
@@ -1492,7 +1529,7 @@
   }
 
   // ---------- 本機儲存 ----------
-  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#15151a', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true, icsUrl: '', icsSubs: [] };
+  var DEF = { zodiac: 'scorpio', showYiji: true, weekStart: 0, quoteSet: 'ganhua', theme: 'light', noteBg: '#fff6ef', darkBg: '#15151a', noteCats: ['工作', '生活', '待辦'], dogTheme: 'dog', customQuotes: [], imgThemes: [], onlineHoro: true, icsUrl: '', icsSubs: [], driveKey: '', driveThemes: [] };
   function loadSettings() {
     try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem('gh_settings') || '{}')); }
     catch (e) { return Object.assign({}, DEF); }
@@ -1626,7 +1663,7 @@
     var wd = ['日', '一', '二', '三', '四', '五', '六'][d.getDay()];
     if (funIndex < 0) funIndex = dailyQuote(d);
 
-    var mascot = usingImgTheme() ? '<img class="mascot-img" id="mascotImg" alt="每日插圖">' : mascotFor(d);
+    var mascot = usingPhotoTheme() ? '<img class="mascot-img" id="mascotImg" alt="每日插圖">' : mascotFor(d);
     var fun = '<div class="funcard"><span class="pin">📌 ' + (d.getMonth() + 1) + '/' + d.getDate() + ' 今日' + esc(quoteSetLabel(S.quoteSet)) + '</span>' +
       mascot + '<div class="q">「' + esc(currentQuotes()[funIndex]) + '」</div>' +
       '<div class="funbtns"><button class="b-more" data-act="more">🎲 換一則</button>' +
@@ -1831,7 +1868,12 @@
       var v = 'i:' + t.id;
       return '<option value="' + v + '"' + (S.dogTheme === v ? ' selected' : '') + '>' + esc(t.name) + '（' + t.count + '張）</option>';
     }).join('');
+    dtOpts += (S.driveThemes || []).map(function (t) {
+      var v = 'g:' + t.id;
+      return '<option value="' + v + '"' + (S.dogTheme === v ? ' selected' : '') + '>' + esc(t.name) + '（Drive ' + ((t.files || []).length) + '張）</option>';
+    }).join('');
     var isCustomImg = S.dogTheme && S.dogTheme.indexOf('i:') === 0;
+    var isDriveImg = S.dogTheme && S.dogTheme.indexOf('g:') === 0;
     var themeSel = '<div class="segtoggle"><button data-theme-set="light" class="' + (S.theme !== 'dark' ? 'on' : '') + '">☀️ 淺色</button>' +
       '<button data-theme-set="dark" class="' + (S.theme === 'dark' ? 'on' : '') + '">🌙 深色</button></div>';
     var isDark = S.theme === 'dark';
@@ -1847,8 +1889,14 @@
       '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>插圖主題</span>' +
       '<div class="inline-ctrl"><select id="setDogTheme">' + dtOpts + '</select>' +
       '<button class="minibtn" id="illustUpload">＋上傳插圖</button>' +
-      (isCustomImg ? '<button class="minibtn del" id="illustDelete">刪除</button>' : '') + '</div>' +
-      '<span class="tiny">可一次選多張圖（相簿或檔案），成為一個主題，每天隨機抽一張。圖片存在這台裝置</span></div>' +
+      (isCustomImg ? '<button class="minibtn del" id="illustDelete">刪除</button>' : '') +
+      (isDriveImg ? '<button class="minibtn" id="driveRefresh">更新清單</button><button class="minibtn del" id="driveDelete">刪除</button>' : '') + '</div>' +
+      '<span class="tiny">可一次選多張圖（相簿或檔案），成為一個主題，每天隨機抽一張。上傳的圖存在這台裝置。</span>' +
+      '<div class="drive-box"><span class="tiny" style="font-weight:600">從 Google 雲端硬碟新增（公開資料夾，兩台同步）</span>' +
+      '<input id="driveFolder" class="icsinput" placeholder="貼上公開資料夾的連結" value="" autocomplete="off">' +
+      '<input id="driveKey" class="icsinput" placeholder="Google API 金鑰" value="' + esc(S.driveKey || '') + '" autocomplete="off">' +
+      '<div class="inline-ctrl"><button class="minibtn" id="driveAdd">新增 Drive 主題</button></div>' +
+      '<span class="tiny">資料夾要設成「知道連結的人可檢視」。金鑰只存你裝置、會同步到你另一台。取得步驟我會教你。</span></div></div>' +
       '<div class="set-row" style="flex-direction:column;align-items:flex-start;gap:8px"><span>每日語錄</span>' +
       '<div class="inline-ctrl"><select id="setQuoteSet">' + qsOpts + '</select>' +
       '<button class="minibtn" id="qsUpload">＋上傳 txt</button>' +
@@ -1868,7 +1916,7 @@
       (S.icsSubs && S.icsSubs.length ? '<button class="minibtn" id="icsRefresh">全部更新</button>' : '') + '</div>' +
       '<span class="tiny" id="icsStatus">' + icsStatusText() + '</span>' +
       '<span class="tiny">把行事曆的訂閱網址貼進來按「新增訂閱」，可加多個。行程會自動顯示在日曆上（唯讀）。取得網址的方法我會另外教你。</span></div>' +
-      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.5</p>';
+      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.6</p>';
   }
   function icsStatusText() {
     if (!(S.icsSubs && S.icsSubs.length)) return '目前未訂閱';
@@ -1997,6 +2045,40 @@
       var id = S.dogTheme.slice(2), t = imgThemeOf(id);
       if (t) { for (var i = 0; i < t.count; i++) IDB.del(id + ':' + i); }
       S.imgThemes = (S.imgThemes || []).filter(function (x) { return x.id !== id; });
+      S.dogTheme = 'dog'; saveSettings(); render();
+    };
+    var drAdd = document.getElementById('driveAdd');
+    if (drAdd) drAdd.onclick = function () {
+      var fid = driveFolderId(document.getElementById('driveFolder').value);
+      var key = (document.getElementById('driveKey').value || '').trim();
+      if (!fid) { toast('請貼上正確的資料夾連結'); return; }
+      if (!key) { toast('請貼上 Google API 金鑰'); return; }
+      S.driveKey = key;
+      if ((S.driveThemes || []).some(function (x) { return x.id === fid; })) { toast('這個資料夾已經加過了'); return; }
+      var name = (prompt('這個 Drive 插圖主題的名稱', '哈士奇') || '').trim() || 'Drive 插圖';
+      toast('正在讀取資料夾…');
+      fetchDriveFileList(fid, key).then(function (ids) {
+        if (!ids.length) { toast('資料夾裡找不到圖片（確認已設公開）'); return; }
+        S.driveThemes = (S.driveThemes || []).concat([{ id: fid, name: name, files: ids, at: Date.now() }]);
+        S.dogTheme = 'g:' + fid; saveSettings(); render();
+        toast('已新增「' + name + '」（' + ids.length + ' 張）');
+      }).catch(function (e) { toast('讀取失敗：' + (e && e.message ? e.message : '請確認資料夾已公開、金鑰正確')); });
+    };
+    var drR = document.getElementById('driveRefresh');
+    if (drR) drR.onclick = function () {
+      var id = S.dogTheme.slice(2), t = driveThemeOf(id); if (!t) return;
+      toast('更新中…');
+      fetchDriveFileList(id, S.driveKey).then(function (ids) {
+        if (!ids.length) { toast('找不到圖片（確認資料夾仍公開）'); return; }
+        t.files = ids; t.at = Date.now(); saveSettings(); render();
+        toast('已更新，共 ' + ids.length + ' 張');
+      }).catch(function (e) { toast('更新失敗：' + (e && e.message ? e.message : '請稍後再試')); });
+    };
+    var drD = document.getElementById('driveDelete');
+    if (drD) drD.onclick = function () {
+      if (!confirm('移除這個 Drive 插圖主題？（不會動到你雲端的圖）')) return;
+      var id = S.dogTheme.slice(2);
+      S.driveThemes = (S.driveThemes || []).filter(function (x) { return x.id !== id; });
       S.dogTheme = 'dog'; saveSettings(); render();
     };
     document.querySelectorAll('[data-theme-set]').forEach(function (b) {
@@ -2342,7 +2424,7 @@
   var fbdb = null, fbUser = null, fbDoc = null, fbUnsub = null;
   var applyingRemote = false, pushTimer = null, syncState = 'off', lastSyncErr = '';
 
-  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro, icsSubs: S.icsSubs || [] }; }
+  function pickSettings() { return { zodiac: S.zodiac, showYiji: S.showYiji, weekStart: S.weekStart, quoteSet: S.quoteSet, theme: S.theme, noteBg: S.noteBg, darkBg: S.darkBg, noteCats: S.noteCats, dogTheme: S.dogTheme, customQuotes: S.customQuotes, onlineHoro: S.onlineHoro, icsSubs: S.icsSubs || [], driveKey: S.driveKey || '', driveThemes: S.driveThemes || [] }; }
 
   function mergeNotes(localArr, cloudArr) {
     var byId = {};
