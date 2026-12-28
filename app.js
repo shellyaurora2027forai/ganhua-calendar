@@ -1494,7 +1494,14 @@
     if (/^[a-zA-Z0-9_-]{20,}$/.test(s)) return s; // 直接貼資料夾 ID
     return '';
   }
-  function driveImgUrl(fileId) { return 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1000'; }
+  // 公開 Drive 圖片的幾種直連格式，依序嘗試（有的會被限流/擋，換下一個）
+  function driveImgCandidates(fileId) {
+    return [
+      'https://lh3.googleusercontent.com/d/' + fileId + '=w1000',
+      'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1000',
+      'https://drive.google.com/uc?export=view&id=' + fileId
+    ];
+  }
   // 用 Drive API 列出公開資料夾裡的圖片檔 ID（在使用者瀏覽器執行，需資料夾公開 + 金鑰）
   function fetchDriveFileList(folderId, key) {
     var ids = [];
@@ -1512,13 +1519,23 @@
     }
     return page('');
   }
+  function setMascotFromCandidates(el, cands) {
+    var i = 0;
+    el.onerror = function () { i++; if (i < cands.length) el.src = cands[i]; else { el.onerror = null; } };
+    el.onload = function () { el.onerror = null; el.onload = null; };
+    el.src = cands[0];
+  }
   function loadDayMascot(d) {
     var el = document.getElementById('mascotImg'); if (!el) return;
     var dt = usingDriveTheme();
     if (dt) {
-      var files = dt.files || []; if (!files.length) return;
+      var files = dt.files || [];
+      if (!files.length) { // 清單空了(例如設定被舊版覆蓋)→ 有金鑰就自動重抓
+        if (S.driveKey) { fetchDriveFileList(dt.id, S.driveKey).then(function (ids) { if (ids.length) { dt.files = ids; dt.at = Date.now(); saveSettings(); loadDayMascot(d); } }).catch(function () {}); }
+        return;
+      }
       var gi = ((dayNumOf(d) % files.length) + files.length) % files.length;
-      el.src = driveImgUrl(files[gi]);
+      setMascotFromCandidates(el, driveImgCandidates(files[gi]));
       return;
     }
     var t = usingImgTheme(); if (!t || !t.count) return;
