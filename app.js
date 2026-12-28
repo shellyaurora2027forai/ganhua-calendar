@@ -1916,7 +1916,7 @@
       (S.icsSubs && S.icsSubs.length ? '<button class="minibtn" id="icsRefresh">全部更新</button>' : '') + '</div>' +
       '<span class="tiny" id="icsStatus">' + icsStatusText() + '</span>' +
       '<span class="tiny">把行事曆的訂閱網址貼進來按「新增訂閱」，可加多個。行程會自動顯示在日曆上（唯讀）。取得網址的方法我會另外教你。</span></div>' +
-      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.6</p>';
+      '<p class="tiny" style="text-align:center;margin-top:16px">幹話日曆 PWA · v0.7</p>';
   }
   function icsStatusText() {
     if (!(S.icsSubs && S.icsSubs.length)) return '目前未訂閱';

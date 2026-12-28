@@ -386,8 +386,22 @@
   <script src="app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
+      var swReloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', function(){
+        if (swReloaded) return; swReloaded = true; location.reload(); // 新版 SW 接手 → 重新載入一次拿最新頁面
+      });
       window.addEventListener('load', function(){
-        navigator.serviceWorker.register('sw.js').catch(function(){});
+        navigator.serviceWorker.register('sw.js').then(function(reg){
+          if (reg.waiting) reg.waiting.postMessage('skipWaiting');
+          reg.addEventListener('updatefound', function(){
+            var nw = reg.installing;
+            if (!nw) return;
+            nw.addEventListener('statechange', function(){
+              if (nw.state === 'installed' && navigator.serviceWorker.controller) nw.postMessage('skipWaiting');
+            });
+          });
+          setInterval(function(){ reg.update(); }, 60 * 60 * 1000); // 每小時檢查更新
+        }).catch(function(){});
       });
     }
   </script>
