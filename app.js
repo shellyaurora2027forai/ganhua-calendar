@@ -1935,12 +1935,21 @@
       root.style.setProperty('--cream', dark ? (S.darkBg || '#15151a') : (S.noteBg || '#fff6ef'));
     } catch (e) {}
   }
+  var lastViewSig = null;
+  function viewSig() {
+    var sk = selected ? (selected.getFullYear() + '-' + selected.getMonth() + '-' + selected.getDate()) : '';
+    return tab + '|' + calView + '|' + sk + '|' + cursor.getFullYear() + '-' + cursor.getMonth() + '|' + (noteCatFilter || '') + '|' + (editingId || '');
+  }
   function render() {
     applyTheme();
+    var sig = viewSig();
+    var keepScroll = (sig === lastViewSig); // 背景更新（雲端同步回來、運勢載入等）保留捲動位置，不跳回頂端
+    var prev = keepScroll ? app.scrollTop : 0;
     app.innerHTML = tab === 'cal' ? viewCalendar() : tab === 'note' ? viewNotes() : viewSettings();
     document.querySelectorAll('nav button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
     bind();
-    app.scrollTop = 0;
+    app.scrollTop = prev;
+    lastViewSig = sig;
   }
 
   function bind() {
