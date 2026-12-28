@@ -2477,12 +2477,26 @@
     render();
     if ((S.icsSubs || []).length && subsSig() !== prevSig) maybeRefreshICS(); // 另一台設定的訂閱同步過來 → 抓取
   }
+  // 與順序無關的穩定序列化（物件鍵排序、陣列先依 id 排序），避免兩台因陣列順序不同而無限互相上傳
+  function sortById(a) { return (a || []).slice().sort(function (x, y) { var xi = (x && x.id) || '', yi = (y && y.id) || ''; return xi > yi ? 1 : xi < yi ? -1 : 0; }); }
+  function stableStr(o) {
+    if (o === null || typeof o !== 'object') return JSON.stringify(o);
+    if (Array.isArray(o)) return '[' + o.map(stableStr).join(',') + ']';
+    return '{' + Object.keys(o).sort().map(function (k) { return JSON.stringify(k) + ':' + stableStr(o[k]); }).join(',') + '}';
+  }
+  function stateSig(notes, events, settings) {
+    var ev = {}; Object.keys(events || {}).forEach(function (k) { ev[k] = sortById(events[k]); });
+    return stableStr({ notes: sortById(notes), events: ev, settings: settings || {} });
+  }
   function onRemote(snap) {
     var data = snap.exists ? snap.data() : null;
     applyRemote(data);
-    var cloudStr = JSON.stringify({ notes: (data && data.notes) || [], events: (data && data.events) || {}, settings: (data && data.settings) || {} });
-    var localStr = JSON.stringify({ notes: NOTES, events: EVENTS, settings: pickSettings() });
-    if (cloudStr !== localStr) pushNow(); // 本機有雲端沒有的資料 → 上傳合併結果
+    // 只根據「伺服器」的快照決定是否回推：忽略本機快取(fromCache)與自己尚未確認的回聲(hasPendingWrites)，
+    // 避免用本機舊資料覆蓋雲端、以及兩台因陣列順序不同而無限互相上傳
+    var md = snap.metadata || {};
+    var cloudSig = stateSig((data && data.notes) || [], (data && data.events) || {}, (data && data.settings) || {});
+    var localSig = stateSig(NOTES, EVENTS, pickSettings());
+    if (!md.fromCache && !md.hasPendingWrites && cloudSig !== localSig) pushNow(); // 本機有雲端沒有的資料 → 上傳合併結果
   }
   function docBytes() { try { return JSON.stringify({ notes: NOTES, events: EVENTS, settings: pickSettings() }).length; } catch (e) { return 0; } }
   function pushNow(_retried) {
